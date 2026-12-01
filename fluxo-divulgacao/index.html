@@ -67,6 +67,9 @@ button.btn.novo:hover:not(:disabled){background:var(--red);color:var(--red-ink)}
 button.btn:disabled{opacity:.5;cursor:default}
 .toast{font-size:13px;color:var(--ok);min-height:1.2em}
 .status{font-size:13px;color:var(--muted)}
+.status.alerta{color:var(--warn);font-weight:600}
+.jaexiste{margin-top:14px;padding:12px 14px;border-left:4px solid var(--warn);background:var(--bg)}
+.jaexiste p{margin:0 0 10px 0;font-size:14px}
 .hist{margin-top:28px}
 .hist .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
 .hist .filters{display:flex;flex-wrap:wrap;gap:8px}
@@ -103,7 +106,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   <section class="card" aria-labelledby="h-ep">
     <div class="ephead"><h2 id="h-ep">Episódio</h2><button class="btn novo" id="clearTop" type="button">↺ Novo episódio · limpar tudo</button></div>
     <div class="field" style="margin-top:12px"><label for="programa">Programa</label>
-      <select id="programa"></select><input type="hidden" id="dataH"></div>
+      <select id="programa"></select></div>
     <div class="field"><label for="apresentadores">Apresentadores do episódio</label>
       <input id="apresentadores" placeholder="Todos que aparecem, separados por vírgula"></div>
     <input type="hidden" id="tema">
@@ -112,6 +115,9 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     <div class="field"><label for="link">Link do vídeo no YouTube</label>
       <input id="link" placeholder="https://www.youtube.com/watch?v=…">
       <div class="submit" style="margin-top:8px"><button class="btn" id="puxar" type="button">Puxar transcrição do link</button><span class="status" id="trstatus"></span></div></div>
+    <div class="field"><label for="dataH">Publicação no YouTube (data e hora)</label>
+      <input type="datetime-local" id="dataH">
+      <div class="status" id="datastatus"></div></div>
     <div class="field"><label for="arquivo">Roteiro em arquivo (opcional · PDF ou TXT)</label>
       <input type="file" id="arquivo" accept=".pdf,.txt,application/pdf,text/plain">
       <div class="filestat" id="filestat"></div></div>
@@ -126,6 +132,10 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
       <button class="btn primary" id="analisar">Analisar episódio</button>
       <button class="btn ghost" id="cancelar" hidden>Cancelar</button>
       <span class="status" id="genstatus"></span>
+    </div>
+    <div class="jaexiste" id="jaexiste" hidden>
+      <p id="jaexistetxt"></p>
+      <div class="submit"><button class="btn primary" id="abrirExistente" type="button">Abrir o registro do histórico</button><button class="btn ghost" id="gerarDeNovo" type="button">Gerar de novo assim mesmo</button></div>
     </div>
   </section>
 
@@ -276,7 +286,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   };
   // ---- histórico (data store do Make): a lista traz só o resumo de cada registro; o registro completo vem ao abrir
   let ouvintes=[], timer=null, lista=[];
-  const META=["programa","dataH","tema","apresentadores","por","savedAt"];
+  const META=["programa","dataH","tema","apresentadores","por","savedAt","link"];
   async function recarrega(){
     const r=await call({action:"db_list"}); if(r.status!==200) throw erro("upstream_error","histórico indisponível");
     let arr=r.json; if(!Array.isArray(arr)){ try{ arr=JSON.parse(r.text.replace(/,\s*,/g,",").replace(/\[\s*,/,"[").replace(/,\s*\]/,"]")); }catch(e){ arr=[]; } }
@@ -616,6 +626,7 @@ let sampleFn=null, ctl=null;
 $("analisar").addEventListener("click", async ()=>{
   // outro vídeo: começa do zero. Cards, entrega e registro do histórico do episódio anterior não podem ser reaproveitados
   { const ep=epKey(); if(state.ep&&state.ep!==ep) novoEpisodio(); state.ep=ep; }
+  if(pararSeJaExiste()) return;
   puxarData($("link").value.trim());
   const p=prog();
   const hosts=$("apresentadores").value.trim();
@@ -624,6 +635,7 @@ $("analisar").addEventListener("click", async ()=>{
     $("analisar").disabled=true; $("genstatus").textContent="Puxando a transcrição do link…";
     await puxarTranscricao();
     $("analisar").disabled=false;
+    if(pararSeJaExiste()) return; // registro antigo sem link no resumo: reconhece pelo título que veio com a transcrição
   }
   const resumo=$("resumo").value.trim();
   if(!sampleFn || resumo.length<40){
@@ -1120,7 +1132,35 @@ function novoEpisodio(){
   state.editing=null; state.ep=null; state.output=""; state.analyzed=false; state.fotos=[]; state.fotosFalhou=false; state.zipUrl=""; state.notion=null; state.entrega=null; state.repEnviadas=[];
   $("resumo").value=$("resumo").value.split("[Transcrição automática do YouTube")[0].trim(); // a transcrição puxada é do vídeo anterior; o roteiro colado fica
   $("tema").value=""; $("dataH").value=""; $("entregastatus").textContent=""; $("fotostatus").textContent=""; $("notionstatus").textContent="";
+  state.dataLink=null; state.dataBuscando=false; state.dataManual=false; state.gerarDeNovo=null; state.jaExiste=null; $("jaexiste").hidden=true; dS(DICA_DATA);
 }
+// Vídeo que já está no histórico: gerar de novo cria outro registro, outros cards no Notion e manda o WhatsApp de novo
+// (Resenha do Galinho #20, 01/12/2026: a página foi recarregada e o episódio, refeito)
+const normT=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase();
+function registroExistente(){
+  if(state.editing) return null; // já está num registro: as mudanças vão para ele mesmo
+  if(state.gerarDeNovo&&state.gerarDeNovo===epKey()) return null;
+  const y=ytId($("link").value), t=normT($("tema").value);
+  const achados=rows.filter(r=>(y&&ytId(r.link)===y)||(t&&!r.link&&normT(r.tema)===t));
+  achados.sort((a,b)=>String(b.savedAt||"").localeCompare(String(a.savedAt||"")));
+  return achados[0]||null;
+}
+function pararSeJaExiste(){
+  const r=registroExistente();
+  if(!r){ $("jaexiste").hidden=true; state.jaExiste=null; return false; }
+  state.jaExiste=r;
+  const quando=r.savedAt?new Date(r.savedAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  $("jaexistetxt").textContent=`Este vídeo já está no histórico: ${r.programa||"episódio"}${r.tema?" · "+r.tema:""}${quando?", salvo em "+quando:""}${r.por?" por "+r.por:""}. Gerar de novo cria outra matéria, outros cards no Notion e manda o WhatsApp de novo. Para continuar de onde parou, ou reenviar só o que faltou, abra o registro.`;
+  $("jaexiste").hidden=false; $("genstatus").textContent="";
+  return true;
+}
+$("abrirExistente").addEventListener("click", async ()=>{
+  const r=state.jaExiste; if(!r) return;
+  $("jaexiste").hidden=true;
+  if(db&&db.getFull){ try{ loadInto({...r,...(await db.getFull(r.id))}); }catch(e){ toast("Não consegui abrir o registro."); return; } } else loadInto(r);
+  $("genstatus").textContent="Registro aberto. Se analisar de novo, cards e envios já feitos não se repetem.";
+});
+$("gerarDeNovo").addEventListener("click", ()=>{ state.gerarDeNovo=epKey(); $("jaexiste").hidden=true; $("analisar").click(); });
 function clearForm(){
   if(ctl||state.notionRodando||state.entregaRodando||state.fotosRodando){ toast("Espere terminar o que está rodando para começar outro episódio."); return; }
   novoEpisodio(); state.ans={};
@@ -1168,6 +1208,8 @@ function loadInto(r){
   qs.querySelectorAll("button[data-k]").forEach(b=>{ const v=!!state.ans[b.dataset.k]; b.setAttribute("aria-pressed", (b.dataset.v==="1")===v?"true":"false"); });
   if(state.output) showOutput(); else { $("brief").innerHTML='<span class="placeholder">Clique em Analisar episódio para gerar a matéria.</span>'; $("copy").disabled=true; }
   state.ep=epKey();
+  state.dataLink=r.link||null; state.dataBuscando=false; state.dataManual=!!r.dataH; state.gerarDeNovo=null; state.jaExiste=null; $("jaexiste").hidden=true;
+  dS(r.dataH?"Data salva no histórico. Se estiver errada, corrija no campo acima.":DICA_DATA);
   window.scrollTo({top:0,behavior:"smooth"});
 }
 async function removeRow(r){
@@ -1230,10 +1272,16 @@ function mmss(s){ s=Math.max(0,Math.round(+s||0)); return `${Math.floor(s/60)}:$
 function payloadOf(r){ let p=r&&r.payload!==undefined?r.payload:(r&&r.content&&r.content[0]&&r.content[0].text); if(typeof p==="string"){ try{ p=JSON.parse(p); }catch(e){} } return p; }
 function trStatus(t){ $("trstatus").textContent=t; }
 $("puxar").addEventListener("click", ()=>puxarTranscricao());
-// Data, hora de publicação e título do vídeo, direto do YouTube (campos ocultos): roda em paralelo com a transcrição
+// Data, hora de publicação e título do vídeo, direto do YouTube (a data aparece na tela para conferir; o título fica oculto): roda em paralelo com a transcrição
+const DICA_DATA="Preenchida sozinha com a data do YouTube ao analisar. Confira: ela ordena o histórico e agenda os cards do Notion.";
+function dS(t,alerta){ const el=$("datastatus"); if(!el) return; el.textContent=t; el.classList.toggle("alerta",!!alerta); }
+const isoLocal=d=>{ const p=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+$("dataH").addEventListener("input",()=>{ state.dataManual=true; dS("Data ajustada à mão."); });
+$("dataH").addEventListener("change",()=>{ state.dataManual=true; autoSalvar(); });
 async function puxarData(link){
-  if(!mcp||!/youtu\.?be/.test(link)||(state.dataLink===link&&$("dataH").value)) return;
-  state.dataLink=link;
+  if(!mcp||!/youtu\.?be/.test(link)) return;
+  if(state.dataLink===link&&($("dataH").value||state.dataBuscando)) return;
+  state.dataLink=link; state.dataBuscando=true;
   try{
     const run=await apifyCall("call-actor",{actor:"streamers/youtube-scraper",input:{startUrls:[{url:link}],maxResults:1,maxResultsShorts:0,maxResultStreams:0},waitSecs:45,callOptions:{maxItems:1}});
     const dsId=run&&run.storages&&run.storages.datasets&&run.storages.datasets.default&&run.storages.datasets.default.id;
@@ -1241,10 +1289,20 @@ async function puxarData(link){
     const ds=await apifyCall("get-dataset-items",{datasetId:dsId,limit:1,fields:"date,title"});
     { const tt=ds&&ds.items&&ds.items[0]&&ds.items[0].title; if(tt&&state.dataLink===link) $("tema").value=tt; }
     const d=new Date(ds&&ds.items&&ds.items[0]&&ds.items[0].date);
-    if(isNaN(d)||state.dataLink!==link) return;
-    const p=n=>String(n).padStart(2,"0");
-    $("dataH").value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    if(isNaN(d)||state.dataLink!==link||state.dataManual) return;
+    const fmt=x=>x.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    if(d.getTime()<Date.now()-3*864e5){
+      // logo depois da estreia de um vídeo programado, o YouTube pode mostrar a data em que ele foi enviado
+      // (Resenha do Galinho #20: 30/09 em vez de 01/12); data velha joga o registro para o fim do histórico e os cards para o passado
+      $("dataH").value=isoLocal(new Date());
+      dS(`Atenção: o YouTube informou ${fmt(d)} como publicação, que pode ser a data em que o vídeo foi enviado e não a da estreia. Usei a hora de agora. Se o episódio é mesmo antigo, corrija no campo acima.`,true);
+    } else {
+      $("dataH").value=isoLocal(d);
+      dS(`Data do YouTube: ${fmt(d)}. Se estiver errada, corrija no campo acima.`);
+    }
+    autoSalvar();
   }catch(e){}
+  finally{ if(state.dataLink===link) state.dataBuscando=false; }
 }
 async function puxarTranscricao(){
   const link=$("link").value.trim();

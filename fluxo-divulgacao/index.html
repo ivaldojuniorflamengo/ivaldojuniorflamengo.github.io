@@ -329,7 +329,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   const HOOK_N="https://hook.us2.make.com/d17kqoff94i26hnxu59yuxbr35gcc87k";
   const DB="2cbc17813688809a8cacd2a2df0c2ba2";
   const RESPONSAVEIS=["358d872b-594c-8167-8b31-0002576c2953","3d8d872b-594c-81a8-ab6c-0002d0f6e42c","35ad872b-594c-8178-a6ae-0002d1672e30"]; // Rafael de Souza Correa, Santa, Ivaldo Júnior
-  const PUBLICA=["37cd872b-594c-81ca-9ae5-0002346e3eb9"]; // Marcel Baião Bely
+  // "Publica!": Marcel Baião Bely nos cards das redes; o card só de YouTube Shorts vai para a Gabriele Cabral Soares
+  const PUBLICA={flamengo:["37cd872b-594c-81ca-9ae5-0002346e3eb9"],shorts:["322d872b-594c-811b-8faa-00025324521a"]};
   const STATUS_PREFERIDO="Rafa Edits", STATUS_RESERVA="Backlog";
   const TESTE=/[?&]teste=1\b/.test(location.search); // modo teste: título marcado e ninguém atribuído (ninguém é notificado)
   const code=()=>{ try{ return (JSON.parse(localStorage.getItem("fluxo-divulgacao-acesso")||"{}").code)||""; }catch(e){ return ""; } };
@@ -357,7 +358,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     await N("upload",{id:f.id,name:nome,text:texto});
     return f.id;
   }
-  // card: {titulo, icone, dataPostagem, areas[], entregavel, pecas, esporte[], marca[], redes[], pauta, hashtags[], porque, legenda, editorTxt, editorNome}
+  // card: {titulo, icone, dataPostagem, areas[], publica ("flamengo"|"shorts"), entregavel, pecas, esporte[], marca[], redes[], pauta, hashtags[], porque, legenda, editorTxt, editorNome}
   async function criar(card){
     const m=await meta(); const agora=new Date();
     const dp=/T/.test(card.dataPostagem)?card.dataPostagem.slice(0,16)+":00-03:00":card.dataPostagem;
@@ -368,7 +369,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
       "Deadline":{date:{start:br(new Date(agora.getTime()+2*3600e3)).slice(0,16)+":00-03:00"}},
       "Data Postagem":{date:{start:dp}},
       "Responsável":{people:TESTE?[]:RESPONSAVEIS.map(id=>({id}))},
-      "Publica!":{people:TESTE?[]:PUBLICA.map(id=>({id}))},
+      "Publica!":{people:TESTE?[]:(PUBLICA[card.publica]||PUBLICA.flamengo).map(id=>({id}))},
       "Área":ms(card.areas),"Entregáveis":ms([card.entregavel]),"Qntd Peças":{number:card.pecas||1},
       "Esporte":ms(card.esporte),"Uso de I.A":{select:{name:"Sim"}},"Marca Envolvida":ms(card.marca),
       "Rede Social":ms(card.redes),"Postado?":{select:{name:"Não Postado!"}},"Pauta":ms([card.pauta]),
@@ -1052,12 +1053,12 @@ Regras:
 - Um card por corte (ou reportagem) para as redes de vídeo vertical daquele corte: formato "9x16". Se o mesmo corte também vai para rede em 16:9 (X na versão horizontal, VOD no YouTube), crie OUTRO card só com essas redes: formato "16x9". Se o bloco tiver carrossel de aspas (DIA SEGUINTE), um card de formato "carrossel", com "laminas" = número de aspas do carrossel. Não crie card para os textos de EPISÓDIO COMPLETO.
 - "redes": só as redes do "Quando" daquele corte que são do formato do card, escolhidas SÓ entre estas opções: ${JSON.stringify(meta.rede)}. Correspondência: YouTube Shorts = "YouTube | Short"; Reels do Instagram = "Instagram | Feed"; Reels de teste = "Reels de Teste"; TikTok = "TikTok"; Facebook Reels = "Facebook"; Threads = "Thread"; X = "X"; VOD no YouTube = "YouTube | VOD"; carrossel = "Instagram | Feed" e "Facebook".
 - "data": a data de postagem pelo "Quando" do corte, contada a partir de H. "H + 2h" = H mais 2 horas, no formato AAAA-MM-DDTHH:MM; "D+1" = dia seguinte ao de H, no formato AAAA-MM-DD; se não der para calcular (ex.: manhã do jogo), a data de H em AAAA-MM-DD.
-- "legenda": as legendas daquele corte SÓ das redes do card, copiadas literalmente do bloco, cada uma precedida do nome da rede em uma linha própria. No carrossel: as aspas e a legenda do carrossel.
+- "legendas": um objeto com uma entrada para cada rede do card: a chave é exatamente o nome da opção usada em "redes" e o valor é a legenda daquela rede, copiada literalmente do bloco (no YouTube Shorts, o título e a descrição). No carrossel: uma entrada "Instagram | Feed" com as aspas e a legenda do carrossel.
 - "porque": o texto do "Por quê" daquele corte, literal. No carrossel: uma frase dizendo que reúne as aspas mais fortes do episódio.
 - "esporte": as modalidades de que o conteúdo trata, escolhidas SÓ entre ${JSON.stringify(meta.esporte)}; se nenhuma, ["Sem Esporte Relacionado"].
 - "marca": só se o conteúdo cita ou mostra a marca, escolhida SÓ entre ${JSON.stringify(meta.marca)}; senão ["Sem Marca Envolvida"].
 - "olimpico": true se o conteúdo menciona QUALQUER uma destas modalidades olímpicas do Flamengo: vôlei, basquete, ginástica artística, judô, remo, natação, nado artístico ou polo aquático, ou mostra ou cita atleta, comissão técnica ou diretoria de uma delas ("Remo" como adversário no futebol não conta). O futebol feminino NÃO marca "olimpico": marca só "feminino". "feminino": true se tem QUALQUER relação com o futebol feminino.
-Formato exato: {"esporte":[],"marca":[],"olimpico":false,"feminino":false,"cards":[{"corte":1,"formato":"9x16","data":"","redes":[],"porque":"","legenda":"","laminas":0}]}
+Formato exato: {"esporte":[],"marca":[],"olimpico":false,"feminino":false,"cards":[{"corte":1,"formato":"9x16","data":"","redes":[],"porque":"","legendas":{},"laminas":0}]}
 
 BLOCO:
 ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
@@ -1069,14 +1070,23 @@ ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
     const olimpico=!!plano.olimpico||!!olimpicoNoTexto([titulo,$("convidado").value,pub].join("\n"),true);
     const areas=["Redes | @Flamengo",olimpico?"Redes | @TimeFlamengo":"",plano.feminino?"Redes | @FlamengoFutebolFeminino":"","FlamengoTV"];
     const dataOk=d=>/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(String(d||""))?d:(H||hoje).slice(0,10);
+    // YouTube Shorts sai num card próprio (só Shorts, área FlamengoTV, publica Gabriele); o resto do corte fica no outro card
+    const SHORT="YouTube | Short", cards=[];
+    lista.forEach(c=>{ c.redes=so(c.redes,meta.rede,"Sem Rede Social"); c.legendas=c.legendas&&typeof c.legendas==="object"?c.legendas:{};
+      if(c.formato==="carrossel"||!c.redes.includes(SHORT)){ cards.push(c); return; }
+      const outras=c.redes.filter(r=>r!==SHORT);
+      if(outras.length){ const leg={...c.legendas}; delete leg[SHORT]; cards.push({...c,redes:outras,legendas:leg}); }
+      cards.push({...c,redes:[SHORT],legendas:c.legendas[SHORT]!==undefined?{[SHORT]:c.legendas[SHORT]}:{},shorts:true,soShorts:!outras.length}); });
+    const legendaDe=c=>{ const L=c.redes.filter(r=>c.legendas[r]!==undefined).map(r=>`${r}\n${c.legendas[r]}`); return L.length?L.join("\n\n"):(Object.entries(c.legendas).map(([r,t])=>`${r}\n${t}`).join("\n\n")||c.legenda||""); };
     const txt=pacoteEditor(soN); const feitos=[];
-    for(let i=0;i<lista.length;i++){
-      const c=lista[i]; const n=soN||+c.corte||i+1; const car=c.formato==="carrossel";
-      nStatus(`Notion: criando o card ${i+1} de ${lista.length}…`);
-      feitos.push(await NT.criar({titulo:car?`CARROSSEL DE ASPAS | ${nomeProg} | ${titulo}`:soN?`REPORTAGEM ESPECIAL${c.formato==="16x9"?" (16x9)":""} | ${nomeProg} | ${titulo}`:`CORTE #${n}${c.formato==="16x9"?" (16x9)":""} | ${nomeProg} | ${titulo}`,
-        icone:ICONES[p.n],dataPostagem:dataOk(c.data),areas,entregavel:ENTREGAVEL[c.formato],pecas:car?Math.max(1,+c.laminas||1):1,esporte,marca,
-        redes:so(c.redes,meta.rede,"Sem Rede Social"),pauta:nomeProg,hashtags:hashtags(p).split(" "),porque:c.porque,legenda:c.legenda,
-        editorTxt:car?"":txt,editorNome:`editor-${slug()}.txt`}));
+    for(let i=0;i<cards.length;i++){
+      const c=cards[i]; const n=soN||+c.corte||i+1; const car=c.formato==="carrossel";
+      const sufixo=c.shorts?" (Shorts)":c.formato==="16x9"?" (16x9)":"";
+      nStatus(`Notion: criando o card ${i+1} de ${cards.length}…`);
+      feitos.push(await NT.criar({titulo:car?`CARROSSEL DE ASPAS | ${nomeProg} | ${titulo}`:soN?`REPORTAGEM ESPECIAL${sufixo} | ${nomeProg} | ${titulo}`:`CORTE #${n}${sufixo} | ${nomeProg} | ${titulo}`,
+        icone:ICONES[p.n],dataPostagem:dataOk(c.data),areas:c.shorts?["FlamengoTV"]:areas,publica:c.shorts?"shorts":"flamengo",entregavel:ENTREGAVEL[c.formato],pecas:car?Math.max(1,+c.laminas||1):1,esporte,marca,
+        redes:c.redes,pauta:nomeProg,hashtags:hashtags(p).split(" "),porque:c.porque,legenda:legendaDe(c),
+        editorTxt:car||(c.shorts&&!c.soShorts)?"":txt,editorNome:`editor-${slug()}.txt`}));
     }
     const novos=feitos.map(x=>({titulo:x.titulo,url:x.url,...(soN?{rep:soN}:{})})); state.notion=soN?[...(state.notion||[]),...novos]:novos; autoSalvar();
     const avisos=feitos.flatMap(x=>x.avisos.map(a=>`${x.titulo.split(" | ")[0]}: ${a}`)); if(!meta.statusOk) avisos.unshift('o status "Rafa Edits" não existe na base; os cards entraram em "Backlog"');

@@ -329,10 +329,9 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   const HOOK_N="https://hook.us2.make.com/d17kqoff94i26hnxu59yuxbr35gcc87k";
   const DB="2cbc17813688809a8cacd2a2df0c2ba2";
   const RESPONSAVEIS=["358d872b-594c-8167-8b31-0002576c2953","3d8d872b-594c-81a8-ab6c-0002d0f6e42c","35ad872b-594c-8178-a6ae-0002d1672e30"]; // Rafael de Souza Correa, Santa, Ivaldo Júnior
-  // "Publica!" por área do card: @Flamengo → Romulo Coelho Paranhos, Gabriel Segantini, Victor Baetas e Chico (Breno Melo);
-  // @TimeFlamengo e @FlamengoFutebolFeminino → só Chico (Breno Melo); card só de YouTube Shorts → Gabriele Cabral Soares
+  // "Publica!": em todo card, só o Chico (Breno Melo), qualquer que seja a área; o card só de YouTube Shorts vai para a Gabriele Cabral Soares
   const PUBLICA={
-    flamengo:["2dfd872b-594c-8176-b049-0002f58787b9","364d872b-594c-8155-b79a-000255d22fab","2dfd872b-594c-814c-a56a-000218f7a882","356d872b-594c-813f-987d-0002cd2e0d24"],
+    flamengo:["356d872b-594c-813f-987d-0002cd2e0d24"],
     olimpicos:["356d872b-594c-813f-987d-0002cd2e0d24"],
     shorts:["322d872b-594c-811b-8faa-00025324521a"]
   };
@@ -406,6 +405,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
 <script>
 // Programas (VODs). dias/crono/redes/maxCortes vêm do slide "Cada episódio" de cada apresentação (_sync_live.py).
 // seg = abas do mailing; why = por que essas abas; ang = como esse programa vira notícia
+// Carrossel de aspas em pausa (14/12/2026): primeiro os cortes em vídeo. Para voltar a gerar e mandar ao Notion, troque para false.
+const CARROSSEL_EM_PAUSA=true;
 const PROGRAMAS = [
   {n:"Entrevista Exclusiva", dias:"H + 2h, D+1, D+2, D+3, D+5", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: A aspa mais interessante; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok; X, versão horizontal 16:9 | D+1 — Aspas e corte 2: Carrossel de aspas no feed do IG e do FB; Corte 2: Reels sem Grid (com aprovação da direção) e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+3 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+5 — Corte 5 (se houver): YouTube Shorts; TikTok", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o atleta entrevistado",  hosts:"Rachel Drodowsky", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA", why:"entrevistado com nome e declaração nova interessa ao setorista; veículos de Flamengo repercutem qualquer entrevista.", ang:"O entrevistado é a notícia: a declaração mais forte dele vira o título. O apresentador aparece como quem conduziu a conversa, não como fonte."},
   {n:"Em Nome do Jogo", dias:"H + 2h, D+1, D+2, D+3, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: O de maior potencial: a posição mais forte do convidado; Reels sem Grid (com aprovação da direção), em collab com o convidado; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Carrossel de aspas no feed do IG e do FB; Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels; Story do IG e do Facebook repostando o corte, com link do episódio | D+3 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; X, versão horizontal 16:9; Threads, versão horizontal 16:9 | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok; Facebook Reels", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab com o convidado",  hosts:"Diego Pose", seg:"NEGÓCIOS + COLUNISTAS", why:"pauta de gestão não interessa ao setorista de futebol; interessa a quem cobre negócio e marketing esportivo e a colunistas que escrevem sobre o clube como empresa.", ang:"Pauta de gestão: o dado ou a posição do executivo é o título. Nada de lance de jogo."},
@@ -419,6 +420,7 @@ const PROGRAMAS = [
   {n:"Isso Aqui É Flamengo", dias:"H + 2h, H + 3h, H + 4h, D+1, D+1 + 1h", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: 1º gol (se houver): O gol pela câmera da FlamengoTV, com a narração do João Guilherme; Reels no feed (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | H + 3h — Corte 2: 2º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | H + 4h — Corte 3: 3º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D+1 — Corte 4: 4º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D+1 + 1h — Corte 5: 5º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | … — 6º gol, 7º gol…: Mesmo pacote, de hora em hora, até acabar os gols | Sem gol, ou depois dos gols até completar 5 cortes: os bastidores mais fortes (festa de título, vestiário, comemoração com a torcida), no mesmo pacote e na mesma ordem de horários", maxCortes:5, redes:["shorts", "reels", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab", cortes:"gols",  hosts:"João Guilherme (narração)", seg:"MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"o gol com a melhor narração vai para a Mídia Rubro-Negra (Tiers 1 e 2): veículos de Flamengo incorporam o vídeo direto.", ang:"O gol com a melhor narração é o que vai para a imprensa; o bastidor só vira pauta se trouxer cena ou fala inédita. Sem chamada de véspera: não há apresentador."},
 ];
 // Redes que recebem cortes (video) ou só o link do episódio; fmt V = vertical 9:16, H = horizontal 16:9
+if(CARROSSEL_EM_PAUSA) PROGRAMAS.forEach(p=>{ p.redes=(p.redes||[]).filter(k=>k!=="carrossel"); });
 const REDES={
   vod:{n:"YouTube (VOD avulso da reportagem especial)",video:true,fmt:"H",campos:"TÍTULO até 100 caracteres + DESCRIÇÃO até 5.000, com o link do episódio completo no fim"},
   shorts:{n:"YouTube Shorts",video:true,fmt:"V",campos:"TÍTULO até 100 caracteres + DESCRIÇÃO até 5.000 (as 2 primeiras linhas aparecem)"},
@@ -1067,7 +1069,7 @@ Formato exato: {"esporte":[],"marca":[],"olimpico":false,"feminino":false,"cards
 
 BLOCO:
 ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
-    const lista=(plano&&Array.isArray(plano.cards)?plano.cards:[]).filter(c=>c&&ENTREGAVEL[c.formato]);
+    let lista=(plano&&Array.isArray(plano.cards)?plano.cards:[]).filter(c=>c&&ENTREGAVEL[c.formato]);
     if(!lista.length) throw new Error("a IA não devolveu nenhum card para os cortes do resultado");
     const so=(a,ops,pad)=>{ const v=(Array.isArray(a)?a:[]).filter(x=>ops.includes(x)); return v.length?v:[pad]; };
     const esporte=so(plano.esporte,meta.esporte,"Sem Esporte Relacionado"), marca=so(plano.marca,meta.marca,"Sem Marca Envolvida");
@@ -1078,6 +1080,7 @@ ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
     const areas=[...areaRedes,"FlamengoTV"].filter(Boolean), publica=olimpico||plano.feminino?"olimpicos":"flamengo";
     const dataOk=d=>/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(String(d||""))?d:(H||hoje).slice(0,10);
     const FEED="Instagram | Feed", SEMGRID="Instagram | Reels sem Grid", SHORT="YouTube | Short";
+    if(CARROSSEL_EM_PAUSA) lista=lista.filter(c=>c.formato!=="carrossel");
     lista.forEach(c=>{ c.redes=so(c.redes,meta.rede,"Sem Rede Social"); c.legendas=c.legendas&&typeof c.legendas==="object"?c.legendas:{}; });
     // Feed do Instagram: um só conteúdo por episódio. Com carrossel, o feed é dele; sem carrossel, do primeiro corte que vai ao feed. Os demais viram Reels sem Grid.
     const donoFeed=lista.find(c=>c.formato==="carrossel")||lista.filter(c=>c.redes.includes(FEED)).sort((a,b)=>(+a.corte||0)-(+b.corte||0))[0];
@@ -1095,7 +1098,7 @@ ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
       const outras=c.redes.filter(r=>r!==SHORT);
       if(outras.length){ const leg={...c.legendas}; delete leg[SHORT]; cards.push({...c,redes:outras,legendas:leg}); }
       cards.push({...c,redes:[SHORT],legendas:c.legendas[SHORT]!==undefined?{[SHORT]:c.legendas[SHORT]}:{},shorts:true,soShorts:!outras.length}); });
-    const legendaDe=c=>{ const L=c.redes.filter(r=>c.legendas[r]!==undefined).map(r=>`${r}\n${c.legendas[r]}`); return L.length?L.join("\n\n"):(c.legenda||""); };
+    const legendaDe=c=>{ const L=c.redes.filter(r=>c.legendas[r]!==undefined).map(r=>`${r}\n${c.legendas[r]}`); return L.length?L.join("\n\n"):(Object.entries(c.legendas).map(([r,t])=>`${r}\n${t}`).join("\n\n")||c.legenda||""); };
     const txt=pacoteEditor(soN); const feitos=[];
     for(let i=0;i<cards.length;i++){
       const c=cards[i]; const n=soN||+c.corte||i+1; const car=c.formato==="carrossel";

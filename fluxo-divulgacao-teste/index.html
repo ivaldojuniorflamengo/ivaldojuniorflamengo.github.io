@@ -500,9 +500,8 @@ function redesResumo(p){
 const TAGS={"Entrevista Exclusiva":"#EntrevistaExclusiva","Em Nome do Jogo":"#EmNomeDoJogo","Corre o Tempo no Olhar":"#CorreOTempoNoOlhar","Vlog no Maraca":"#VlogNoMaraca","Resenha do Galinho":"#ResenhaDoGalinho","Mengocast":"#MengoCast","Exposed Tático":"#ExposedTático","Memengo":"#Memengo","FlaPress":"#FlaPress","Isso Aqui É Flamengo":"#IssoAquiÉFlamengo"};
 function hashtags(p){ return "#CortesFTV"; }
 const QS = [
-  // 15/12: os critérios marcados à mão (nome, pauta da semana, material exclusivo) saíram. A decisão de imprensa é de quem recebe o WhatsApp;
-  // fica só a avaliação de manchete feita pela IA, como informação.
-  {k:"manchete", auto:true, t:"Declaração ou fato com potencial de manchete", s:"Revelação, bastidor inédito, posição sobre polêmica, número novo"},
+  // 15/12: os critérios marcados à mão saíram. A IA dá uma nota de imprensa de 0 a 100; só 70 ou mais chega no WhatsApp.
+  {k:"manchete", auto:true, t:"Nota de imprensa 70 ou mais", s:"Declaração com cara de manchete, nome conhecido, assunto da semana, novidade"},
 ];
 const state = {ans:{}, editing:null, ep:null, output:"", analyzed:false};
 const $ = id => document.getElementById(id);
@@ -559,13 +558,16 @@ function decisionOf(n){ return n>=2?"go":n===1?"mid":"no"; }
 function prog(){ return PROGRAMAS.find(p=>p.n===selP.value)||PROGRAMAS[0]; }
 function fmtH(v){ if(!v) return "(hora a definir)"; const d=new Date(v); return d.toLocaleString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); }
 function decisao(){
-  const p=prog();
-  // Sem checklist: o material vai sempre (menos nos programas sem imprensa) e quem recebe decide o caminho
-  const dec=p.seg==="Sem imprensa"?"no":"humano";
-  const todo=dec==="no"?[`${p.n} não vai para imprensa`]:["Trabalhar imprensa: publicar a matéria no site com o episódio no topo e mandar o link no grupo de imprensa","Ou destaque no mailing semanal: abre a mensagem de programação de segunda, com a aspa no primeiro parágrafo","Ou só agenda: entra na programação da semana (site + grupo do mailing na segunda)"];
-  return {n:0,dec,p,titulo:dec==="no"?"Sem imprensa":"Avaliação de vocês",todo};
+  const p=prog(), n=notaImprensa();
+  // Sem imprensa: nada vai. Nota 70 ou mais: trabalhar imprensa (WhatsApp com mensagem e grupos). Abaixo de 70 ou sem nota: não chega no WhatsApp.
+  const dec=p.seg==="Sem imprensa"?"no":(n!==null&&n>=NOTA_IMPRENSA_MINIMA?"go":"baixa");
+  const V={go:"Trabalhar imprensa",baixa:"Não vai para imprensa (nota abaixo de "+NOTA_IMPRENSA_MINIMA+")",no:"Sem imprensa"};
+  const todo=dec==="go"?["Publicar a matéria no site com o episódio incorporado no topo","Mandar o link da matéria no grupo de imprensa"]:dec==="baixa"?["Não chega no WhatsApp; entra só na programação da semana"]:[`${p.n} não vai para imprensa`];
+  return {n,dec,p,titulo:V[dec],todo};
 }
-// Resposta para a assessoria de imprensa: decisão (checklist + manchete avaliada pela IA), grupos de WhatsApp e mensagem para o grupo.
+// Resposta para a assessoria de imprensa: nota de imprensa dada pela IA (70 ou mais: trabalhar imprensa; abaixo: não chega no WhatsApp), grupos e mensagem.
+const NOTA_IMPRENSA_MINIMA=70;
+function notaImprensa(){ const t=sections()["NOTA DE IMPRENSA"]||""; const m=t.match(/Nota:\s*(\d{1,3})/i); return m?Math.min(100,+m[1]):null; }
 // Episódio que envolve esporte olímpico (avaliado pela IA) vai também para o grupo de olímpicos, somado aos grupos do programa.
 // As 9 modalidades olímpicas do Flamengo: citar qualquer uma delas, ou atleta, comissão ou diretoria delas, já faz do conteúdo um tema olímpico.
 const MODALIDADES_OLIMPICAS="vôlei, basquete, ginástica artística, judô, futebol feminino, remo, natação, nado artístico e polo aquático";
@@ -578,7 +580,7 @@ function tiraSecao(t,nome){ const i=t.indexOf("=== "+nome+" ==="); if(i<0) retur
 // Resultado completo: tudo que a análise gerou + a resposta da assessoria no fim (é o que aparece na tela e o que "Copiar tudo" leva)
 function saidaCompleta(){
   if(!state.output) return "";
-  const t=["MENSAGEM PARA O GRUPO DE IMPRENSA","MENSAGENS PARA A IMPRENSA","POTENCIAL DE MANCHETE","ESPORTE OLÍMPICO","ESPORTE OLÍMPICO POR REPORTAGEM"].reduce((a,n)=>tiraSecao(a,n),state.output);
+  const t=["MENSAGEM PARA O GRUPO DE IMPRENSA","MENSAGENS PARA A IMPRENSA","POTENCIAL DE MANCHETE","NOTA DE IMPRENSA","ESPORTE OLÍMPICO","ESPORTE OLÍMPICO POR REPORTAGEM"].reduce((a,n)=>tiraSecao(a,n),state.output);
   return t+"\n\n=== PARA A ASSESSORIA DE IMPRENSA ===\n"+assessoria();
 }
 function assessoria(partes,soN){
@@ -591,15 +593,15 @@ function assessoria(partes,soN){
     `Episódio: ${$("link").value.trim()||"—"}`,
     "",
     `DECISÃO: ${d.titulo}`,
-    "Caminhos possíveis:", ...d.todo.map(x=>"- "+x)];
-  const pm=(secs["POTENCIAL DE MANCHETE"]||"").split("\n").map(x=>x.trim()).filter(Boolean);
-  if(pm.length) L.splice(L.indexOf("Caminhos possíveis:"),0,`Potencial de manchete (avaliação da IA): ${/^\W*sim/i.test(pm[0])?"Sim":"Não"}${pm[1]?" — "+pm[1]:""}`);
+    "O que fazer:", ...d.todo.map(x=>"- "+x)];
+  const ni=(secs["NOTA DE IMPRENSA"]||"").split("\n").map(x=>x.trim()).filter(Boolean);
+  if(ni.length) L.splice(L.indexOf("O que fazer:"),0,`Nota de imprensa (IA): ${d.n===null?"—":d.n} de 100${ni[1]?" — "+ni[1].replace(/^Por quê:\s*/i,""):""}`);
   // Olímpico: avaliação da IA (do episódio ou, no FlaPress, da reportagem escolhida) somada à conferência por palavra no material daquele conteúdo
   const blocoOl=soN?(((secs["ESPORTE OLÍMPICO POR REPORTAGEM"]||"").split(/^(?=-{3,}\s*MATÉRIA #)/m).find(x=>new RegExp("^-{3,}\\s*MATÉRIA #"+soN+"\\b").test(x.trim()))||"").replace(/^-{3,}.*-{3,}\s*/,"")):(secs["ESPORTE OLÍMPICO"]||"");
   const ol=blocoOl.split("\n").map(x=>x.trim()).filter(Boolean); const olIA=ol.length>0&&/^\W*sim/i.test(ol[0]);
   const matOl=soN?[(reportagens().find(r=>r.n===soN)||{}).titulo,trechoN(secs["PARA O EDITOR"]||"",soN),materiaN(soN)].join("\n"):[$("tema").value,$("convidado").value,secs["MATÉRIA PARA O SITE"]].join("\n");
   const olPal=olIA?"":olimpicoNoTexto(matOl); const olimpico=olIA||!!olPal; const olQual=olIA?(ol[1]||"").replace(/\.$/,""):olPal?"cita "+olPal:"";
-  if(d.dec!=="no") L.push("","GRUPOS DE WHATSAPP PARA ENVIO:",...gruposDe(p.seg+(olimpico?" + OLÍMPICOS":"")),`POR QUE ESSES GRUPOS: ${p.why}${olimpico?" "+(soN?"A reportagem":"O episódio")+" envolve modalidade olímpica do Flamengo"+(olQual&&olQual!=="-"&&olQual!=="—"?" ("+olQual+")":"")+": vai também para o grupo de imprensa de olímpicos.":""}`,`COMO VIRA NOTÍCIA: ${p.ang}`);
+  if(d.dec==="go") L.push("","GRUPOS DE WHATSAPP PARA ENVIO:",...gruposDe(p.seg+(olimpico?" + OLÍMPICOS":"")),`POR QUE ESSES GRUPOS: ${p.why}${olimpico?" "+(soN?"A reportagem":"O episódio")+" envolve modalidade olímpica do Flamengo"+(olQual&&olQual!=="-"&&olQual!=="—"?" ("+olQual+")":"")+": vai também para o grupo de imprensa de olímpicos.":""}`,`COMO VIRA NOTÍCIA: ${p.ang}`);
   const msg=d.dec==="no"?"":soN?(((secs["MENSAGENS PARA A IMPRENSA"]||"").split(/^(?=-{3,}\s*MATÉRIA #)/m).find(x=>new RegExp("^-{3,}\\s*MATÉRIA #"+soN+"\\b").test(x.trim()))||"").replace(/^-{3,}.*-{3,}\s*/,"").trim()):(secs["MENSAGEM PARA O GRUPO DE IMPRENSA"]||"").trim();
   if(partes){ // WhatsApp: a decisão com uma linha em branco entre os blocos; a mensagem para a imprensa vai separada, pronta para copiar
     const out=[]; L.filter(x=>x.trim()).forEach((x,i)=>{ if(i&&!x.startsWith("- ")) out.push(""); out.push(i===0?`*${x}*`:x); });
@@ -783,8 +785,8 @@ ${regrasMateria}
 `}${repMode||semImp?"":`=== MENSAGEM PARA O GRUPO DE IMPRENSA ===
 ${MSG_IMPRENSA}
 
-`}${semImp?"":`=== POTENCIAL DE MANCHETE ===
-Avalie, só com base na transcrição, se o episódio traz declaração ou fato com potencial de manchete para a imprensa: revelação, bastidor inédito, posição sobre polêmica ou número novo. Exatamente duas linhas: na primeira, só a palavra SIM ou NÃO; na segunda, se SIM, a declaração ou o fato (literal e curto, com o nome de quem disse) e por que rende manchete; se NÃO, o motivo em uma frase.
+`}${semImp?"":`=== NOTA DE IMPRENSA ===
+Dê uma nota de 0 a 100 para o interesse da imprensa neste episódio, soma destes critérios: declaração ou fato com potencial de manchete, como revelação, bastidor inédito, posição sobre polêmica ou número novo (até 40); nome que a imprensa e a torcida conhecem na hora (até 25); ligação com um assunto da semana, conforme a lista de assuntos da semana na BASE DOS CORTES, quando houver (até 20); informação que ainda não tinha saído (até 15). Seja exigente: ${NOTA_IMPRENSA_MINIMA} ou mais só quando um jornalista de fato faria matéria com isso. Exatamente duas linhas: na primeira, "Nota: NN"; na segunda, "Por quê: " seguido da declaração ou do fato mais forte (literal e curto, com o nome de quem disse) e do motivo da nota.
 
 === ESPORTE OLÍMPICO ===
 Diga se o episódio envolve alguma modalidade olímpica do Flamengo. O clube tem 9: ${MODALIDADES_OLIMPICAS}. Basta que qualquer uma delas seja mencionada no episódio, ou que apareça ou seja citado atleta, integrante de comissão técnica ou da diretoria de uma delas. Atenção: "Remo" pode ser o Clube do Remo, adversário no futebol; isso não conta. Exatamente duas linhas: na primeira, só a palavra SIM ou NÃO; na segunda, se SIM, a modalidade e quem é a pessoa ou onde é citada; se NÃO, um traço.
@@ -931,7 +933,7 @@ function sections(){
   return out;
 }
 function showOutput(){
-  { const pm=sections()["POTENCIAL DE MANCHETE"]; if(pm) state.ans.manchete=/^\W*sim/i.test(pm.trim()); }
+  { const n=notaImprensa(); if(n!==null) state.ans.manchete=n>=NOTA_IMPRENSA_MINIMA; }
   $("brief").textContent=saidaCompleta(); $("copy").disabled=!state.output;
   const secs=sections(); const b=$("secbtns"); b.innerHTML="";
   SECS.forEach(([k,label])=>{ if(!secs[k]) return; const btn=document.createElement("button"); btn.className="btn"; btn.textContent="Copiar: "+label; btn.addEventListener("click",()=>k==="MATÉRIA PARA O SITE"?copyMateria(secs[k]):copyText(secs[k],label+" copiado.")); b.appendChild(btn); });
@@ -1221,7 +1223,7 @@ async function enviarTextos(soN){
       feito.push("aviso da matéria no WhatsApp");
       if(state.zipUrl){ try{ await EN.whatsappZip(state.zipUrl,`fotos-${slug()}.zip`); feito.push(".zip das fotos no WhatsApp"); }catch(e){ falhou.push(e.message); } }
     }
-    if(decisao().dec!=="no"){
+    if(decisao().dec==="go"){
       eS("Assessoria: enviando o texto no WhatsApp…");
       const A=assessoria(true,soN), pausa=()=>new Promise(r=>setTimeout(r,1500));
       await wa(A.decisao,"decisão");

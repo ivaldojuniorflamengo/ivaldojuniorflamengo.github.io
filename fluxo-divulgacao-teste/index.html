@@ -433,7 +433,12 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     whatsapp:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:DESTINO},"o envio no WhatsApp"),
     whatsappZip:(url,nome)=>E("wa_doc",{url,name:nome,dest:DESTINO},"o envio do .zip no WhatsApp"),
     // avisos do robô de cortes (vídeo fora do fluxo, sem transcrição, erro): sempre para o WhatsApp do Ivaldo
-    whatsappIvaldo:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:"ivaldo"},"o aviso no WhatsApp")
+    whatsappIvaldo:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:"ivaldo"},"o aviso no WhatsApp"),
+    // cortes abaixo da nota mínima: Google Doc na pasta interna "Não recomendados"
+    docNaoRec:(nome,html)=>E("doc",{name:(TESTE?"TESTE · ":"")+nome,html,pasta:"naorec"},"o documento dos não recomendados"),
+    // Base dos cortes (Google Doc interno): contexto atual, régua e aprendizados aprovados; a proposta da semana não entra
+    base:async()=>{ try{ const r=await fetch(HOOK_N,{method:"POST",body:new URLSearchParams({code:code(),action:"base"})}); if(!r.ok) return "";
+      const t=await r.text(); return t.split(/\n\s*4\. Proposta da semana/)[0].trim().slice(0,12000); }catch(e){ return ""; } }
   };
 })();
 </script>
@@ -444,7 +449,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
 // Não há teto de cortes por programa: entram todos os que passarem da nota. Os de nota menor vão para a lista de não recomendados.
 const NOTA_MINIMA=80;
 // Página do Notion, visível só para Ivaldo e Rafael, onde cai a lista de não recomendados de cada episódio (link da página; vazio = só no resultado)
-const NAO_RECOMENDADOS_PAGINA="";
+// Não recomendados: um Google Doc por episódio na pasta interna do Drive (só Ivaldo e Rafael), fora do Notion da equipe
+const NAO_RECOMENDADOS_PASTA="https://drive.google.com/drive/folders/1Cocuj6gIrhF6si8K_9b-nOG8S7GJ4kVO";
 const REGUA_NOTA=`NOTA DE 0 A 100, soma destes critérios: declaração forte, polêmica ou revelação (até 25); nome ou assunto que a torcida reconhece na hora (até 20); emoção ou história pessoal (até 15); o trecho se entende sozinho, sem o resto do episódio (até 15); hook forte nos primeiros segundos (até 15); duração adequada ao assunto, nem arrastada nem cortada (até 10). Seja exigente: ${NOTA_MINIMA} ou mais só para corte com chance real de viralizar; corte apenas correto fica entre 50 e 70. Liste também os de nota baixa: eles servem de comparação.`;
 // Carrossel de aspas em pausa (14/12/2026): primeiro os cortes em vídeo. Para voltar a gerar e mandar ao Notion, troque para false.
 const CARROSSEL_EM_PAUSA=true;
@@ -703,13 +709,14 @@ $("analisar").addEventListener("click", async ()=>{
   const semImp=p.seg==="Sem imprensa"; // Memengo e Vlog no Maraca: sem blocos da assessoria (economiza tokens)
   const UNID=repMode?"reportagem":"corte", UNIDS=repMode?"reportagens especiais":"cortes";
   const regras=`Você é o assessor de imprensa do Flamengo, o redator do site flamengo.com.br e o redator de redes sociais da FlamengoTV, canal do clube no YouTube. Escreva em português do Brasil, jornalístico e direto, sem adjetivos vazios. Use SOMENTE o que está na transcrição/roteiro abaixo: nunca invente fato, dado de carreira, número ou aspa. Se faltar uma informação, escreva o texto sem ela; nunca comente a falta dentro do texto (nada de "o roteiro não traz…"). Todo texto de matéria, legenda ou mensagem é texto final para publicar, não um recado para o editor. Entregue texto puro, sem markdown. O episódio JÁ ESTÁ PUBLICADO: não escreva data, horário de publicação nem embargo em lugar nenhum. Minutagem só aparece onde o formato abaixo pede [mm:ss].`;
+  const BASE=window.fluxoEntrega&&window.fluxoEntrega.base?await window.fluxoEntrega.base():"";
   const contexto=`Programa: ${p.n}
 Como este programa vira notícia: ${p.ang}
 Apresentadores do episódio: ${AP}
 Título do vídeo: ${$("tema").value.trim()||"(não informado)"}
 Convidado ou personagem: ${$("convidado").value.trim()||"(não informado)"}
 Aspa indicada pelo editor: ${$("aspa").value.trim()||"(nenhuma)"}
-
+${BASE?`\nBASE DOS CORTES (documento interno da equipe: contexto atual do clube, régua da nota e aprendizados aprovados; use para dar a nota aos cortes; quando divergir da régua padrão, vale a base):\n${BASE}\n`:""}
 TRANSCRIÇÃO / ROTEIRO DO EPISÓDIO:
 ${resumo.slice(0,90000)}`;
   const LEGENDAS_CORTES=`Depois os mesmos cortes, com a mesma numeração e a mesma nota da lista do editor. Para cada um, uma linha:
@@ -1178,14 +1185,15 @@ ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
 }
 $("notionbtn").addEventListener("click",()=>enviarNotion());
 async function enviarNaoRecomendados(){
-  const NT=window.fluxoNotion; const nr=Object.entries(sections()).find(([k])=>/^NÃO RECOMENDADOS/.test(k));
-  if(!NT||!NT.pagina||!nr||!nr[1].trim()) return;
-  const id=(NAO_RECOMENDADOS_PAGINA.match(/[0-9a-f]{32}/i)||[])[0];
+  const EN=window.fluxoEntrega; const nr=Object.entries(sections()).find(([k])=>/^NÃO RECOMENDADOS/.test(k));
+  if(!EN||!EN.docNaoRec||!nr||!nr[1].trim()) return;
   const aviso=t=>{ $("notionstatus").innerHTML+=`<br>${t}`; };
-  if(!id){ aviso("Cortes não recomendados: ficaram só no resultado (a página do Notion para eles ainda não foi configurada)."); return; }
-  try{ const p=prog(); const r=await NT.pagina(id,`NÃO RECOMENDADOS | ${p.n} | ${$("tema").value.trim()||p.n}`,`Cortes com nota abaixo de ${NOTA_MINIMA}, para comparar.\n\n`+nr[1]);
-    aviso(`Cortes não recomendados: <a href="${esc(r.url)}" target="_blank" rel="noopener">página no Notion</a>`); }
-  catch(e){ aviso("Cortes não recomendados: não consegui criar a página no Notion ("+esc((e&&e.message)||"erro")+")."); }
+  try{ const p=prog(), dia=String($("dataH").value||new Date().toISOString()).slice(0,10);
+    const linhas=[`Cortes com nota abaixo de ${NOTA_MINIMA}, para comparar e, se discordarem, resgatar.`,`Episódio: ${$("link").value.trim()||"—"}`,"",...nr[1].trim().split("\n")];
+    const html=`<html><head><meta charset="utf-8"></head><body>${linhas.map(x=>`<p>${esc(x)||"&nbsp;"}</p>`).join("\n")}</body></html>`;
+    const r=await EN.docNaoRec(`${dia} · ${p.n} · ${$("tema").value.trim()||p.n}`,html);
+    aviso(`Cortes não recomendados: <a href="${esc(r.url)}" target="_blank" rel="noopener">documento na pasta interna</a>`); }
+  catch(e){ aviso("Cortes não recomendados: não consegui criar o documento na pasta interna ("+esc((e&&e.message)||"erro")+")."); }
 }
 $("repbtn").addEventListener("click",async()=>{ const n=+$("repsel").value; if(!n) return; $("repbtn").disabled=true;
   if(window.fluxoNotion) await enviarNotion(n); if(window.fluxoEntrega) await enviarTextos(n);

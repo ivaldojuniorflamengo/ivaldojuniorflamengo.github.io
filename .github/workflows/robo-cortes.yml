@@ -1,8 +1,8 @@
 name: Robô de cortes FlamengoTV
-# A cada 30 minutos olha o canal da FlamengoTV; quando sai um episódio novo, roda o Fluxo de Divulgação sozinho.
+# A cada 10 minutos olha o canal da FlamengoTV; quando sai um episódio novo, roda o Fluxo de Divulgação sozinho.
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       video:

@@ -418,7 +418,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     if(card.editorTxt){ try{ await coment("DIRECIONAMENTO PARA O EDITOR\nSegue #PacoteDoEditor (.txt)",await anexoTexto(card.editorTxt,card.editorNome||"pacote-do-editor.txt")); }catch(e){ avisos.push("pacote do editor não anexado ("+e.message+")"); } }
     return {url:page.url,titulo:card.titulo,avisos};
   }
-  window.fluxoNotion={meta,criar,pagina};
+  window.fluxoNotion={meta,criar,pagina,db:DB};
   // ---- Matéria (Google Doc) e avisos por WhatsApp, pelo mesmo cenário do Make
   async function E(action,fields,oque){
     const r=await fetch(HOOK_N,{method:"POST",body:new URLSearchParams({code:code(),action,...fields})});
@@ -435,6 +435,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     // avisos do robô de cortes (vídeo fora do fluxo, sem transcrição, erro): sempre para o WhatsApp do Ivaldo
     whatsappIvaldo:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:"ivaldo"},"o aviso no WhatsApp"),
     // cortes abaixo da nota mínima: Google Doc na pasta interna "Não recomendados"
+    // Fila de edição (Drive): uma pasta por episódio com job.json + pacote-do-editor.txt, para a aplicação de edição do Rafael
+    filaEdicao:(nome,job,txt)=>E("fila",{nome:nome.replace(/[\/\\]/g,"-").slice(0,150),amb:DESTINO==="oficial"?"oficial":"teste",json:JSON.stringify(job,null,2),txt},"o envio para a fila de edição"),
     docNaoRec:(nome,html)=>E("doc",{name:(TESTE?"TESTE · ":"")+nome,html,pasta:"naorec"},"o documento dos não recomendados"),
     // Base dos cortes (Google Doc interno): contexto atual, régua e aprendizados aprovados; a proposta da semana não entra
     base:async()=>{ try{ const r=await fetch(HOOK_N,{method:"POST",body:new URLSearchParams({code:code(),action:"base"})}); if(!r.ok) return "";
@@ -1182,10 +1184,55 @@ ${pub}`,{modelTier:"default",cache:false,maxTokens:8000});
     const novos=feitos.map(x=>({titulo:x.titulo,url:x.url,...(soN?{rep:soN}:{})})); state.notion=soN?[...(state.notion||[]),...novos]:novos; autoSalvar();
     const avisos=feitos.flatMap(x=>x.avisos.map(a=>`${x.titulo.split(" | ")[0]}: ${a}`)); if(!meta.statusOk) avisos.unshift('o status "Rafa Edits" não existe na base; os cards entraram em "Backlog"');
     $("notionstatus").innerHTML=`${feitos.length} ${feitos.length===1?"card criado":"cards criados"} no Notion: `+feitos.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titulo.split(" | ")[0])}</a>`).join(" · ")+(avisos.length?`<br>Atenção: ${esc(avisos.join("; "))}.`:"");
+    await enviarFilaEdicao(cards,feitos,soN);
   }catch(e){ nStatus("Não foi possível criar os cards no Notion: "+((e&&e.message)||"erro")+". Tente de novo pelo botão “Tentar de novo o envio ao Notion”."); }
   state.notionRodando=false; showOutput();
 }
 $("notionbtn").addEventListener("click",()=>enviarNotion());
+// ---- Fila de edição: contrato com a aplicação de edição do Rafael (versão 1; ver INTEGRACAO-EDITOR.md)
+function cortesDoEditor(ed){
+  const out=[]; let cur=null;
+  String(ed||"").split("\n").forEach(l=>{ const t=l.trim();
+    const h=t.match(/^#(\d+)\s*·\s*\[([^\]]*)\]\s*·\s*~?\s*(\d+)\s*(s|min)\b(.*)$/i);
+    if(h){ const [ini,fim]=h[2].split(/\s*[–-]\s*/); const resto=h[5]||"";
+      const nota=(resto.match(/Nota:\s*(\d+|gol)/i)||[])[1]; const fmt=(resto.match(/Formato:\s*(.+)$/i)||[])[1]||""; const rep=(resto.match(/(?:Reportagem|Matéria):\s*(.+?)(?:\s*·\s*Formato:|$)/i)||[])[1];
+      cur={n:+h[1],inicio:(ini||"").trim()||null,fim:(fim||"").trim()||null,duracao_aprox:+h[3]*(/min/i.test(h[4])?60:1),nota:nota?(/gol/i.test(nota)?"gol":+nota):null,
+        formato:fmt.trim(),horizontal_16x9:/16\s*[:x]\s*9|horizontal/i.test(fmt),titulo_reportagem:rep?rep.trim():undefined,hook:null,trecho:""}; out.push(cur); return; }
+    if(!cur) return;
+    const hk=t.match(/^Hook[^:]*:\s*\[([^\]]*)\]\s*·?\s*"?(.*?)"?$/i);
+    if(hk){ const [a,b]=hk[1].split(/\s*[–-]\s*/); cur.hook={inicio:(a||"").trim()||null,fim:(b||"").trim()||null,frase:hk[2].trim()}; return; }
+    const tr=t.match(/^Trecho:\s*(.*)$/i); if(tr){ cur.trecho=tr[1].trim(); return; }
+  });
+  return out;
+}
+function montaJobEdicao(cards,feitos,soN){
+  const p=prog(), link=$("link").value.trim(), y=ytId(link), agora=new Date();
+  const pid=u=>(String(u||"").replace(/-/g,"").match(/[0-9a-f]{32}(?=[^0-9a-f]*$)/i)||[])[0]||null;
+  const cortes=cortesDoEditor(soN?trechoN(sections()["PARA O EDITOR"]||"",soN):sections()["PARA O EDITOR"]);
+  cortes.forEach(c=>{ c.notion=[]; c.redes=[]; c.data_postagem=null; });
+  cards.forEach((c,i)=>{ const f=feitos[i]; if(!f) return; const n=soN||+c.corte||i+1; const alvo=cortes.find(x=>x.n===n); if(!alvo) return;
+    alvo.notion.push({page_id:pid(f.url),url:f.url,titulo:f.titulo,redes:c.redes,so_shorts:!!c.soShorts||!!c.shorts});
+    alvo.redes=[...new Set([...alvo.redes,...c.redes])]; alvo.data_postagem=alvo.data_postagem||(String(c.data||"").slice(0,10)||null); });
+  return {versao:1,
+    id:`${y||slug()}-${agora.toISOString().replace(/\D/g,"").slice(0,12)}`,
+    criado_em:agora.toISOString(), ambiente:DESTINO_FILA(),
+    programa:p.n, titulo:$("tema").value.trim(), apresentacao:$("apresentadores").value.trim(), convidado:$("convidado").value.trim()||null,
+    video:{youtube_id:y||null,url:link||null,publicado_em:$("dataH").value||null},
+    tipo:soN?"reportagem":"cortes", reportagem_n:soN||null,
+    pacote_txt:"pacote-do-editor.txt",
+    notion:{database_id:window.fluxoNotion&&window.fluxoNotion.db||null,status_ao_criar:"📹 Rafa Edits"},
+    cortes};
+}
+function DESTINO_FILA(){ return /fluxo-divulgacao-teste/.test(location.pathname)||/[?&]teste=1\b/.test(location.search)?"teste":"oficial"; }
+async function enviarFilaEdicao(cards,feitos,soN){
+  const EN=window.fluxoEntrega; if(!EN||!EN.filaEdicao||!feitos.length) return;
+  const aviso=t=>{ $("notionstatus").innerHTML+=`<br>${t}`; };
+  try{ const job=montaJobEdicao(cards,feitos,soN); const p=prog(); const dia=String($("dataH").value||new Date().toISOString()).slice(0,10);
+    const r=await EN.filaEdicao(`${dia} · ${p.n} · ${$("tema").value.trim()||p.n}${soN?" · reportagem "+soN:""} · ${job.id}`,job,pacoteEditor(soN));
+    state.filaEdicao=[...(state.filaEdicao||[]),{id:job.id,url:r.url}]; autoSalvar();
+    aviso(`Fila de edição: <a href="${esc(r.url)}" target="_blank" rel="noopener">pacote enviado para a aplicação do editor</a>`); }
+  catch(e){ aviso("Fila de edição: não consegui enviar o pacote ("+esc((e&&e.message)||"erro")+"). O .txt continua anexado no card do Notion."); }
+}
 async function enviarNaoRecomendados(){
   const EN=window.fluxoEntrega; const nr=Object.entries(sections()).find(([k])=>/^NÃO RECOMENDADOS/.test(k));
   if(!EN||!EN.docNaoRec||!nr||!nr[1].trim()) return;

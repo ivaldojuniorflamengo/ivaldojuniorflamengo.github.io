@@ -403,7 +403,9 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   window.fluxoEntrega={
     doc:(nome,html)=>E("doc",{name:(TESTE?"TESTE · ":"")+nome,html},"a criação do Google Doc"),
     whatsapp:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:DESTINO},"o envio no WhatsApp"),
-    whatsappZip:(url,nome)=>E("wa_doc",{url,name:nome,dest:DESTINO},"o envio do .zip no WhatsApp")
+    whatsappZip:(url,nome)=>E("wa_doc",{url,name:nome,dest:DESTINO},"o envio do .zip no WhatsApp"),
+    // avisos do robô de cortes (vídeo fora do fluxo, sem transcrição, erro): sempre para o WhatsApp do Ivaldo
+    whatsappIvaldo:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:"ivaldo"},"o aviso no WhatsApp")
   };
 })();
 </script>
@@ -460,9 +462,9 @@ function redesResumo(p){
   const rep=p.cortes==="reportagem";
   return `REDES DO PROGRAMA\n  Saiu agora (link do episódio): ${e.join(", ")||"—"}\n  ${rep?"Reportagens especiais":"Cortes"} (${p.dias||"H+2h"}): ${v.join(", ")||"—"} · ${fmtPrograma(p)}${p.collab?` · ${p.collab}`:""}${d.length?`\n  Dia seguinte: ${d.join(", ")}`:""}${rep?"\n  Sem cortes de trecho: só reportagem especial inteira (VOD + Shorts), quando houver":""}${p.cortes==="gols"?"\n  Cortes = gols do Flamengo com a narração do João Guilherme, um por gol; depois deles (ou em jogo sem gol), festa de título e bastidores; sem chamada de véspera (não há apresentador)":""}`;
 }
-// Hashtags fixas de toda legenda: #FlamengoTV + a do programa (as mesmas vão para a propriedade "Hashtag Usada" do card no Notion)
+// Hashtags fixas de toda legenda: #CortesFTV (oficial, para metrificar tudo o que sai da máquina de cortes) + #FlamengoTV + a do programa (as mesmas vão para "Hashtag Usada" no Notion)
 const TAGS={"Entrevista Exclusiva":"#EntrevistaExclusiva","Em Nome do Jogo":"#EmNomeDoJogo","Corre o Tempo no Olhar":"#CorreOTempoNoOlhar","Vlog no Maraca":"#VlogNoMaraca","Resenha do Galinho":"#ResenhaDoGalinho","Mengocast":"#MengoCast","Exposed Tático":"#ExposedTático","Memengo":"#Memengo","FlaPress":"#FlaPress","Isso Aqui É Flamengo":"#IssoAquiÉFlamengo"};
-function hashtags(p){ return "#FlamengoTV "+(TAGS[p.n]||"#"+p.n.replace(/\s+/g,"")); }
+function hashtags(p){ return "#CortesFTV #FlamengoTV "+(TAGS[p.n]||"#"+p.n.replace(/\s+/g,"")); }
 const QS = [
   {k:"nome", t:"Entrevistado, convidado ou personagem com nome", s:"Jogador, técnico, dirigente, ídolo, executivo ou figura histórica conhecida"},
   {k:"manchete", auto:true, t:"Declaração ou fato com potencial de manchete", s:"Revelação, bastidor inédito, posição sobre polêmica, número novo"},
@@ -692,7 +694,7 @@ ${resumo.slice(0,90000)}`;
 #N · Nota: NN · Por quê: os motivos em uma linha (declaração forte, polêmica ou revelação; emoção ou história pessoal; nome ou assunto que a torcida reconhece na hora; o trecho se entende sozinho; hook forte; duração adequada ao assunto). Não escreva restrição de rede por duração: cada corte sai do mesmo tamanho em todas as redes do programa, e nenhuma legenda comenta a duração.
 Em seguida uma legenda pronta por rede, respeitando o limite de cada campo. Redes deste programa:
 ${redesVideo}
-Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; HASHTAGS: toda legenda, descrição ou texto, em TODAS as redes (cortes, episódio completo e dia seguinte), termina com exatamente estas duas hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo (o link vai no campo próprio).
+Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; HASHTAGS: toda legenda, descrição ou texto, em TODAS as redes (cortes, episódio completo e dia seguinte), termina com exatamente estas três hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo (o link vai no campo próprio).
 ${p.crono?`${UNIDS[0].toUpperCase()+UNIDS.slice(1)} saem ESCALONAD${repMode?"AS":"OS"} pelo cronograma deste programa, não tod${repMode?"as":"os"} no mesmo dia. Logo abaixo da linha "#N · Por quê", escreva a linha "Quando: …" com o dia e as redes daquele corte: ${p.crono}. O YouTube Shorts recebe todos os cortes. Escreva legenda só para as redes daquele corte. O cronograma prevê ${p.maxCortes||4} cortes, mas não há teto: os cortes com nota ${NOTA_MINIMA} ou mais ocupam os dias do cronograma na ordem da nota, e cada um a mais sai um dia depois do anterior, nas mesmas redes do último corte do cronograma. Os cortes com nota abaixo de ${NOTA_MINIMA} ficam no fim da lista, com a linha "Quando: não recomendado", e também recebem legendas (servem para comparação).`:""}
 `;
   const regrasMateria=`Padrão Abre Aspas (ge), para flamengo.com.br. Partes, com os rótulos em maiúsculas:
@@ -771,7 +773,7 @@ Primeira linha: #${n} · Por quê: os motivos em uma linha (emoção ou históri
 Segunda linha: Quando: se for a reportagem especial escolhida: ${p.crono||"pelo cronograma do programa"}
 Em seguida uma legenda pronta por rede, respeitando o limite de cada campo. A reportagem sai inteira: o VOD no YouTube recebe título e descrição próprios; o Shorts é o trecho-hook. Redes:
 ${redesVideo}
-Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; toda legenda, descrição ou texto termina com exatamente estas duas hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo, exceto a descrição do VOD, que termina com "Episódio completo: ${link}".
+Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; toda legenda, descrição ou texto termina com exatamente estas três hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo, exceto a descrição do VOD, que termina com "Episódio completo: ${link}".
 
 === MATÉRIA ===
 Primeira linha exatamente: --- MATÉRIA #${n}: título curto ---
@@ -1426,6 +1428,100 @@ async function puxarTranscricao(){
   $("puxar").disabled=false; return ok;
 }
 
+// ===== Modo automático: o robô de cortes (GitHub Actions) abre a página quando sai um vídeo novo no canal =====
+// Endereço: ?auto=1&v=<id do vídeo>&titulo=…&pub=<data ISO>&desc=…&tentativa=N&ultima=1 (mais &teste=1 enquanto estiver em teste).
+// A página descobre o programa, puxa a transcrição, responde o checklist e roda a análise como se alguém tivesse preenchido o formulário.
+// Resultado em window.__auto.status: ok | fora_do_fluxo | sem_transcricao | ja_existe | erro
+const AUTO=(()=>{ const q=new URLSearchParams(location.search); if(q.get("auto")!=="1") return null;
+  return {v:q.get("v")||"",titulo:q.get("titulo")||"",pub:q.get("pub")||"",desc:q.get("desc")||"",tentativa:+q.get("tentativa")||1,ultima:q.get("ultima")==="1"}; })();
+window.__auto={status:AUTO?"rodando":"off",etapas:[]};
+// Como reconhecer cada programa (das apresentações)
+const SOBRE_PROGRAMAS={
+  "Entrevista Exclusiva":"sem periodicidade; entrevista individual de cerca de 17 min, conduzida por Rachel Drodowsky, com um atleta, fora do contexto do futebol",
+  "Em Nome do Jogo":"segunda-feira, quinzenal, 13h; mesa de cerca de 45 min sobre a indústria do futebol (negócios, finanças, gestão), com Diego Pose e convidados",
+  "Corre o Tempo no Olhar":"quinta-feira, semanal, 13h; história do Flamengo em 15 a 25 min, com Reikrauss (às vezes em série de episódios especiais)",
+  "Vlog no Maraca":"dia seguinte a jogo no Maracanã; bastidores do dia de jogo no estádio em cerca de 13 min, com Marco Vitor",
+  "Resenha do Galinho":"sem periodicidade fixa, mas sempre às terças, 12h; Zico recebe ídolos e ex-jogadores numa conversa de cerca de 50 min",
+  "Mengocast":"sexta-feira, semanal, 13h; podcast de cerca de 50 min com um convidado, apresentado por João Guilherme",
+  "Exposed Tático":"véspera de jogo; análise tática do adversário em 13 a 20 min, com gráficos, por Victor Falso Nove",
+  "Memengo":"sábado, semanal; Reikrauss reage aos memes da semana sobre o Flamengo em cerca de 11 min",
+  "FlaPress":"terça-feira, semanal, 19h; pauta da semana com reportagens, apresentado por Dani Boaventura, cerca de 21 min",
+  "Isso Aqui É Flamengo":"dia seguinte a jogo sem derrota; bastidores do jogo com os gols pela câmera da FlamengoTV e narração de João Guilherme"
+};
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+async function rodarAuto(){
+  const A=window.__auto, passo=t=>{ A.etapas.push(new Date().toISOString().slice(11,19)+" "+t); };
+  const fim=(status,extra)=>{ Object.assign(A,extra||{}); passo("fim: "+status); A.status=status; };
+  const avisa=async t=>{ try{ if(window.fluxoEntrega&&window.fluxoEntrega.whatsappIvaldo) await window.fluxoEntrega.whatsappIvaldo(t); }catch(e){ passo("aviso no WhatsApp falhou: "+e.message); } };
+  const link="https://www.youtube.com/watch?v="+AUTO.v, pub=new Date(AUTO.pub);
+  const quando=isNaN(pub)?"(sem data)":pub.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  try{
+    if(!sampleFn||!mcp) return fim("erro",{motivo:"IA ou Apify indisponíveis na página"});
+    for(let i=0;i<20&&!rows.length;i++) await espera(500); // espera o histórico, para não repetir episódio
+    // 1) qual programa
+    passo("reconhecendo o programa");
+    const cls=await sampleFn.json(`Um vídeo novo saiu no canal da FlamengoTV no YouTube. Diga a qual programa da grade ele pertence, ou "nenhum".
+
+PROGRAMAS DA GRADE
+${PROGRAMAS.map(x=>`- ${x.n}: ${SOBRE_PROGRAMAS[x.n]||""}`).join("\n")}
+
+VÍDEO
+Título: ${AUTO.titulo}
+Publicado: ${quando}
+Descrição: ${AUTO.desc.slice(0,1500)}
+
+Só aponte um programa quando título, descrição, dia e horário combinarem com ele. Compilações, entrevistas avulsas, vídeos de obras, de loja, de base ou de outras modalidades, lives, trailers e qualquer coisa fora da lista são "nenhum". Responda só com JSON: {"programa":"<nome exato da lista, ou nenhum>","confianca":<0 a 100>,"motivo":"<uma frase>"}`,{modelTier:"default",cache:false});
+    const p=PROGRAMAS.find(x=>x.n===(cls&&cls.programa)); A.programa=p?p.n:"nenhum"; A.confianca=+(cls&&cls.confianca)||0;
+    if(!p||A.confianca<70){
+      await avisa(`⚠️ *VÍDEO FORA DO FLUXO DE CORTES*\n\n*${AUTO.titulo}*\n${link}\nPublicado: ${quando}\n\nO robô não reconheceu este vídeo como um programa da grade${p?` (palpite: ${p.n}, com ${A.confianca}% de confiança)`:""}.\nMotivo: ${(cls&&cls.motivo)||"—"}\n\nNada foi gerado. Se for para cortar, preencha o formulário à mão.`);
+      return fim("fora_do_fluxo",{motivo:cls&&cls.motivo});
+    }
+    passo("programa: "+p.n+" ("+A.confianca+"%)");
+    // 2) campos do formulário
+    selP.value=p.n; selP.dispatchEvent(new Event("change"));
+    $("link").value=link; $("tema").value=AUTO.titulo;
+    if(!isNaN(pub)){ $("dataH").value=isoLocal(pub); state.dataManual=true; state.dataLink=link; }
+    if(pararSeJaExiste()) return fim("ja_existe");
+    // 3) transcrição (o YouTube pode demorar a gerar a legenda: o robô tenta de novo nas rodadas seguintes)
+    passo("transcrição");
+    if(!await puxarTranscricao()){
+      if(AUTO.ultima) await avisa(`⚠️ *SEM TRANSCRIÇÃO*\n\n*${AUTO.titulo}*\n${link}\n${p.n}\n\nO YouTube não gerou a legenda deste vídeo depois de ${AUTO.tentativa} tentativas, de 30 em 30 minutos. Os cortes não saíram: rode o formulário à mão quando a legenda aparecer.`);
+      return fim("sem_transcricao");
+    }
+    // 4) checklist da imprensa, respondido pela IA a partir do título, da descrição e da transcrição
+    passo("checklist");
+    try{
+      const ch=await sampleFn.json(`Você responde o checklist de imprensa de um episódio da FlamengoTV a partir do título, da descrição e da transcrição. Responda só com JSON.
+- "nome": true se há entrevistado, convidado ou personagem com nome (jogador, técnico, dirigente, ídolo, executivo ou figura histórica conhecida).
+- "gancho": true só se o próprio vídeo trata de um assunto quente da semana (jogo decisivo, contratação, data histórica, eliminação, título). Na dúvida, false.
+- "exclusivo": true se mostra material que só a FlamengoTV tem (vestiário, túnel, viagem, treino fechado, arquivo, câmera exclusiva).
+- "convidado": nome e função do convidado ou personagem principal; texto vazio se não houver.
+Formato: {"nome":false,"gancho":false,"exclusivo":false,"convidado":""}
+
+PROGRAMA: ${p.n}
+TÍTULO: ${AUTO.titulo}
+DESCRIÇÃO: ${AUTO.desc.slice(0,1200)}
+TRANSCRIÇÃO (início):
+${$("resumo").value.slice(0,9000)}`,{modelTier:"default",cache:false});
+      ["nome","gancho","exclusivo"].forEach(k=>{ state.ans[k]=!!(ch&&ch[k]); });
+      qs.querySelectorAll("button[data-k]").forEach(b=>{ if(b.dataset.k in state.ans) b.setAttribute("aria-pressed",(b.dataset.v==="1")===!!state.ans[b.dataset.k]?"true":"false"); });
+      if(ch&&ch.convidado&&!$("convidado").value.trim()) $("convidado").value=String(ch.convidado).slice(0,120);
+    }catch(e){ passo("checklist sem resposta da IA: "+e.message); }
+    // 5) análise completa (cortes, legendas, matéria, fotos, Notion, Doc e WhatsApp), igual ao botão
+    passo("análise");
+    $("analisar").click(); await espera(4000);
+    const t0=Date.now(), FINAL=/^(Pronto|Não foi possível|Limite|Rascunho|Cancelado|A transcrição é longa|Geração por IA)/;
+    while(Date.now()-t0<50*60e3&&!(ctl===null&&FINAL.test($("genstatus").textContent))) await espera(3000);
+    const g=$("genstatus").textContent; Object.assign(A,{genstatus:g,notion:$("notionstatus").textContent,entrega:$("entregastatus").textContent});
+    if(!/^Pronto/.test(g)){ await avisa(`⚠️ *ERRO NO ROBÔ DE CORTES*\n\n*${AUTO.titulo}*\n${link}\n${p.n}\n\n${g}`); return fim("erro",{motivo:g}); }
+    if(p.cortes==="reportagem") await avisa(`📺 *FLAPRESS ANALISADO PELO ROBÔ*\n\n*${AUTO.titulo}*\n${link}\n\nAs reportagens já estão no formulário. Abra o episódio pelo histórico e escolha a reportagem especial para enviar.`);
+    fim("ok");
+  }catch(e){
+    await avisa(`⚠️ *ERRO NO ROBÔ DE CORTES*\n\n*${AUTO.titulo}*\n${link}\n\n${(e&&e.message)||"erro"}`);
+    fim("erro",{motivo:(e&&e.message)||"erro"});
+  }
+}
+
 async function boot(){
   try{ localStorage.removeItem("fluxo-divulgacao-rascunho"); }catch(e){} // rascunho da versão anterior da página
   clearForm();
@@ -1439,7 +1535,7 @@ async function boot(){
     rows=snap.docs.map(d=>({id:d.id,...d.data()})); drawRows();
   }, err=>{ $("dbnote").textContent="O histórico compartilhado parou de responder; recarregue a página."; });
 }
-boot();
+boot().then(()=>{ if(AUTO) rodarAuto(); }).catch(e=>{ if(AUTO) Object.assign(window.__auto,{status:"erro",motivo:"a página não iniciou: "+((e&&e.message)||"erro")}); });
 addEventListener("pageshow",e=>{ if(e.persisted) clearForm(); }); // voltar/avançar no navegador também começa do zero
 </script>
 

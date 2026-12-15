@@ -1,0 +1,51 @@
+name: Robô de cortes FlamengoTV
+# A cada 30 minutos olha o canal da FlamengoTV; quando sai um episódio novo, roda o Fluxo de Divulgação sozinho.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      video:
+        description: "ID de um vídeo para rodar à mão (opcional)"
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: robo-cortes
+  cancel-in-progress: false
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    outputs:
+      fila: ${{ steps.feed.outputs.fila }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: feed
+        env:
+          VIDEO: ${{ github.event.inputs.video }}
+        run: node auto/verificar.js "$VIDEO"
+  rodar:
+    needs: verificar
+    if: ${{ needs.verificar.outputs.fila != '[]' && needs.verificar.outputs.fila != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm i --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Rodar o fluxo para cada vídeo novo
+        env:
+          FILA: ${{ needs.verificar.outputs.fila }}
+          FLUXO_CODIGO: ${{ secrets.FLUXO_CODIGO }}
+          PAGINA: ${{ vars.ROBO_PAGINA || 'https://ivaldojuniorflamengo.github.io/fluxo-divulgacao-teste/' }}
+          TESTE: ${{ vars.ROBO_TESTE || '1' }}
+        run: node auto/rodar.js
+      - name: Guardar o que já foi processado
+        if: always()
+        run: |
+          git config user.name "robo-cortes"
+          git config user.email "robo-cortes@users.noreply.github.com"
+          git add auto/estado.json
+          git diff --cached --quiet || (git commit -m "Robô de cortes: vídeos processados" && git pull --rebase -q && git push)

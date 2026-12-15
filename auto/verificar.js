@@ -1,10 +1,10 @@
 // Robô de cortes · passo 1: olha o canal da FlamengoTV e monta a fila de vídeos novos para analisar.
-// Roda a cada 30 minutos (GitHub Actions). Não precisa de chave: usa o feed público do canal no YouTube.
+// Roda a cada 10 minutos (GitHub Actions). Não precisa de chave: usa o feed público do canal no YouTube.
 // Entram: vídeos longos (não Shorts), que não sejam live, publicados depois de "desde" e ainda não resolvidos.
 const fs=require("fs"), path=require("path");
 const CANAL="UCOa-WaNwQaoyFHLCDk7qKIw"; // youtube.com/@flamengo (FlamengoTV)
 const ARQ=path.join(__dirname,"estado.json");
-const MAX_TENTATIVAS=4; // sem transcrição: tenta de 30 em 30 minutos, 4 vezes (cerca de 2 horas)
+const MAX_TENTATIVAS=4; // sem transcrição: nova tentativa a cada ~30 minutos, 4 vezes (cerca de 2 horas)
 (async()=>{
   const est=JSON.parse(fs.readFileSync(ARQ,"utf8")); est.videos=est.videos||{};
   const manual=(process.argv[2]||"").trim(); const agora=Date.now(); const fila=[];

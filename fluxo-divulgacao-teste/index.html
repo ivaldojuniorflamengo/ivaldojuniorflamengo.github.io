@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Fluxo de Divulgação FlamengoTV</title>
-<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}.versoes{border:1px solid var(--line,#ccc);padding:12px;margin:12px 0;background:var(--paper,#fff)}.versoes .vhead{display:flex;justify-content:space-between;align-items:center;gap:8px}.versoes ul{margin:8px 0;padding-left:18px}.versoes li{margin:4px 0}.versoes .vnota{font-size:12px;opacity:.75;margin:6px 0}.versoes pre{white-space:pre-wrap;max-height:420px;overflow:auto;font-size:12px}
+</style>
 </head>
 <body>
 
@@ -126,8 +127,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     <div class="field"><label for="aspa">Aspa ou fato principal (opcional)</label>
       <textarea id="aspa" rows="2" placeholder="A frase que viraria título"></textarea></div>
 
-    <h3 style="margin-top:8px">Checklist</h3>
-    <div class="qs" id="qs"></div>
+    <div class="qs" id="qs" hidden></div>
     <div class="submit">
       <button class="btn primary" id="analisar">Analisar episódio</button>
       <button class="btn ghost" id="cancelar" hidden>Cancelar</button>
@@ -153,7 +153,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
         <li><b>Histórico</b>: o episódio entra sozinho no histórico assim que a análise termina, e o mesmo registro é atualizado quando você analisa de novo o mesmo vídeo, gera os prints ou troca uma foto. Com outro link, a análise começa um episódio novo. “Novo episódio” limpa a tela para o próximo (recarregar a página também), sem apagar nada do histórico.</li>
       </ol>
       </div></div>
-      <pre id="brief" style="margin-top:12px"><span class="placeholder">Preencha o episódio, responda o checklist e clique em Analisar episódio.</span></pre>
+      <pre id="brief" style="margin-top:12px"><span class="placeholder">Preencha o episódio e clique em Analisar episódio.</span></pre>
       <div class="actions" id="secbtns" hidden></div>
       <div class="actions">
         <button class="btn primary" id="copy" disabled>Copiar tudo</button>
@@ -188,6 +188,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
       <thead><tr><th>Publicação</th><th>Programa</th><th>Título</th><th>Apresentação</th><th>Por</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
+    <div class="versoes" id="versoesbox" hidden></div>
     <div class="empty" id="empty">Nenhum episódio no histórico ainda. Ele entra sozinho quando a análise termina.</div>
   </div>
   <p class="note" id="dbnote"></p>
@@ -286,15 +287,36 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   };
   // ---- histórico (data store do Make): a lista traz só o resumo de cada registro; o registro completo vem ao abrir
   let ouvintes=[], timer=null, lista=[];
-  const META=["programa","dataH","tema","apresentadores","por","savedAt","link"];
+  const META=["programa","dataH","tema","apresentadores","por","savedAt","link","versaoDe"];
+  // Versões: antes de um registro mudar de conteúdo (matéria, cortes, título, link), a versão anterior é guardada à parte.
+  // Fica sempre a primeira versão (a original) e as 5 mais recentes. As versões não aparecem como episódio no histórico.
+  const VERSOES_RECENTES=5, ehVersao=x=>!!(x&&x.versaoDe), assinatura=f=>JSON.stringify([f.release||"",f.tema||"",f.programa||"",f.link||"",f.convidado||"",f.aspa||""]);
+  const visto={}; // última assinatura conhecida de cada registro nesta aba
   async function recarrega(){
     const r=await call({action:"db_list"}); if(r.status!==200) throw erro("upstream_error","histórico indisponível");
     let arr=r.json; if(!Array.isArray(arr)){ try{ arr=JSON.parse(r.text.replace(/,\s*,/g,",").replace(/\[\s*,/,"[").replace(/,\s*\]/,"]")); }catch(e){ arr=[]; } }
-    lista=arr.filter(x=>x&&x.id); const snap={docs:lista.map(x=>({id:x.id,data:()=>x}))};
+    lista=arr.filter(x=>x&&x.id); const eps=lista.filter(x=>!ehVersao(x)); const snap={docs:eps.map(x=>({id:x.id,data:()=>x}))};
     ouvintes.forEach(o=>{ try{ o.cb(snap); }catch(e){} });
+  }
+  async function guardaVersao(id,novo){
+    if(!lista.some(x=>x.id===id&&!ehVersao(x))) return; // registro novo: nada a guardar
+    let antigo=null;
+    if(visto[id]===undefined){ try{ antigo=await completo(id); visto[id]=assinatura(antigo); }catch(e){ return; } }
+    if(visto[id]===assinatura(novo)) return;
+    if(!antigo){ try{ antigo=await completo(id); }catch(e){ return; } }
+    const vid=id+"_v"+Date.now().toString(36), meta={id:vid}; const v={...antigo,id:vid,versaoDe:id};
+    META.forEach(k=>meta[k]=v[k]===undefined?"":v[k]);
+    const r=await call({action:"db_set",key:vid,meta:JSON.stringify(meta),full:JSON.stringify(v)});
+    if(r.status!==200) return;
+    lista.push(meta);
+    const vs=lista.filter(x=>x.versaoDe===id).sort((a,b)=>String(a.savedAt||a.id).localeCompare(String(b.savedAt||b.id)));
+    const sobra=vs.slice(1,Math.max(1,vs.length-VERSOES_RECENTES)); // a primeira fica sempre
+    for(const x of sobra){ try{ await call({action:"db_del",key:x.id}); lista=lista.filter(y=>y.id!==x.id); }catch(e){} }
   }
   async function grava(id,body){
     const full={...body,id};
+    try{ await guardaVersao(id,full); }catch(e){}
+    visto[id]=assinatura(full);
     // a transcrição automática não vai para o histórico (é grande e volta pelo link); o roteiro colado fica
     full.resumo=String(full.resumo||"").split("[Transcrição automática do YouTube")[0].trim().slice(0,20000);
     const meta={id}; META.forEach(k=>meta[k]=full[k]===undefined?"":full[k]);
@@ -305,6 +327,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   async function completo(id){ const r=await call({action:"db_get",key:id}); if(r.status!==200||!r.json) throw erro("upstream_error","registro não encontrado"); return r.json; }
   const db={
     getFull:completo,
+    versoes:id=>lista.filter(x=>x.versaoDe===id).sort((a,b)=>String(b.savedAt||"").localeCompare(String(a.savedAt||""))),
     collection:()=>({
       add:async body=>{ const id="e"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); await grava(id,body); return {id}; },
       orderBy(){ return this; }, limit(){ return this; },
@@ -320,6 +343,7 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   };
   const user={ id:async()=>nome, me:async()=>({name:nome}), can:async()=>true, profiles:async ids=>Object.fromEntries((ids||[]).map(i=>[i,{name:i}])) };
   const downloads={ save:async({filename,data})=>{ const blob=data instanceof Blob?data:new Blob([data],{type:"text/plain;charset=utf-8"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); } };
+  window.__dbFluxo=db;
   const caps={db,user,sample,mcp,downloads,permissions:null};
   window.claude={ use:async name=>{ await pronto; return caps[name]||null; } };
 })();
@@ -327,7 +351,10 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
 // ---- Notion (cards da equipe de redes), Google Doc da matéria e WhatsApp, pelo Make: só na versão que tem esta parte incluída
 (function(){
   const HOOK_N="https://hook.us2.make.com/d17kqoff94i26hnxu59yuxbr35gcc87k";
-  const DB="2cbc17813688809a8cacd2a2df0c2ba2";
+  // Homologação grava na base de teste do Notion (DataBase CRF · TESTE), para não misturar com o dia a dia da equipe.
+  // Enquanto DB_TESTE estiver vazio, cai na base oficial e, em modo teste, sem ninguém atribuído.
+  const DB_OFICIAL="2cbc17813688809a8cacd2a2df0c2ba2", DB_TESTE="";
+  const DB=DB_TESTE||DB_OFICIAL;
   const RESPONSAVEIS=["358d872b-594c-8167-8b31-0002576c2953","35ad872b-594c-8178-a6ae-0002d1672e30"]; // Rafael de Souza Correa, Ivaldo Júnior
   // "Publica!": em todo card, só o Chico (Breno Melo), qualquer que seja a área; o card só de YouTube Shorts vai para a Gabriele Cabral Soares
   const PUBLICA={
@@ -336,7 +363,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
     shorts:["322d872b-594c-811b-8faa-00025324521a"]
   };
   const STATUS_PREFERIDO="Rafa Edits", STATUS_RESERVA="Backlog";
-  const TESTE=/[?&]teste=1\b/.test(location.search); // modo teste: título marcado e ninguém atribuído (ninguém é notificado)
+  const TESTE=/[?&]teste=1\b/.test(location.search); // modo teste: título marcado; na base oficial, ninguém atribuído (ninguém é notificado)
+  const SEM_PESSOAS=TESTE&&DB===DB_OFICIAL;
   const code=()=>{ try{ return (JSON.parse(localStorage.getItem("fluxo-divulgacao-acesso")||"{}").code)||""; }catch(e){ return ""; } };
   async function N(action,fields){
     const r=await fetch(HOOK_N,{method:"POST",body:new URLSearchParams({code:code(),action,...fields})});
@@ -377,8 +405,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
       "Status":{status:{name:m.status}},
       "Data Solicitação":{date:{start:br(agora).slice(0,10)}},
       "Data Postagem":{date:{start:dp}},
-      "Responsável":{people:TESTE?[]:RESPONSAVEIS.map(id=>({id}))},
-      "Publica!":{people:TESTE?[]:(PUBLICA[card.publica]||PUBLICA.flamengo).map(id=>({id}))},
+      "Responsável":{people:SEM_PESSOAS?[]:RESPONSAVEIS.map(id=>({id}))},
+      "Publica!":{people:SEM_PESSOAS?[]:(PUBLICA[card.publica]||PUBLICA.flamengo).map(id=>({id}))},
       "Área":ms(card.areas),"Entregáveis":ms([card.entregavel]),"Qntd Peças":{number:card.pecas||1},
       "Esporte":ms(card.esporte),"Uso de I.A":{select:{name:"Sim"}},"Marca Envolvida":ms(card.marca),
       "Rede Social":ms(card.redes),"Postado?":{select:{name:"Não Postado!"}},"Pauta":ms([card.pauta]),
@@ -421,16 +449,16 @@ const REGUA_NOTA=`NOTA DE 0 A 100, soma destes critérios: declaração forte, p
 // Carrossel de aspas em pausa (14/12/2026): primeiro os cortes em vídeo. Para voltar a gerar e mandar ao Notion, troque para false.
 const CARROSSEL_EM_PAUSA=true;
 const PROGRAMAS = [
-  {n:"Entrevista Exclusiva", dias:"H + 2h, D+1, D+2, D+3, D+5", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: A aspa mais interessante; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok; X, versão horizontal 16:9 | D+1 — Corte 2: Reels sem Grid (com aprovação da direção); YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+3 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+5 — Corte 5 (se houver): YouTube Shorts; TikTok", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o atleta entrevistado",  hosts:"Rachel Drodowsky", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA", why:"entrevistado com nome e declaração nova interessa ao setorista; veículos de Flamengo repercutem qualquer entrevista.", ang:"O entrevistado é a notícia: a declaração mais forte dele vira o título. O apresentador aparece como quem conduziu a conversa, não como fonte."},
-  {n:"Em Nome do Jogo", dias:"H + 2h, D+1, D+2, D+3, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: O de maior potencial: a posição mais forte do convidado; Reels sem Grid (com aprovação da direção), em collab com o convidado; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels; Story do IG e do Facebook repostando o corte, com link do episódio | D+3 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; X, versão horizontal 16:9; Threads, versão horizontal 16:9 | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok; Facebook Reels", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab com o convidado",  hosts:"Diego Pose", seg:"NEGÓCIOS + COLUNISTAS", why:"pauta de gestão não interessa ao setorista de futebol; interessa a quem cobre negócio e marketing esportivo e a colunistas que escrevem sobre o clube como empresa.", ang:"Pauta de gestão: o dado ou a posição do executivo é o título. Nada de lance de jogo."},
-  {n:"Corre o Tempo no Olhar", dias:"H + 2h, D+1, D+3", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: O fato curioso do episódio; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site com o fato histórico; link no grupo de imprensa quando houver pauta; Corte 2: YouTube Shorts, Facebook Reels e Threads | D+3 — Corte 3 (se houver): Só se o episódio render um terceiro momento forte; Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok", maxCortes:3, redes:["shorts", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab com o Reikrauss",  hosts:"Reikrauss", seg:"MÍDIA RUBRO-NEGRA", why:"história do clube pauta os veículos rubro-negros, que repercutem e incorporam. Acrescente CIDADE quando a data, o lugar ou o personagem for do Rio.", ang:"História: o fato ou a curiosidade é o título, com data e imagem de arquivo. Rende mais quando coincide com efeméride."},
-  {n:"Vlog no Maraca", dias:"H + 2h, H + 3h, H + 4h, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: O momento mais forte do bastidor; Reels no feed (com aprovação da direção), em collab; YouTube Shorts; TikTok | H + 3h — Corte 2: YouTube Shorts; TikTok; Facebook Reels | H + 4h — Corte 3: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+1 — Corte 4 (se houver): YouTube Shorts, TikTok", maxCortes:4, redes:["shorts", "reels", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"collab com o atleta que aparece no bastidor",  hosts:"Marco Vitor", seg:"Sem imprensa", why:"o Vlog no Maraca não vai para imprensa.", ang:"Não vai para imprensa."},
-  {n:"Resenha do Galinho", dias:"H + 2h, D+1, D+2, D+4, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: A história mais forte do convidado; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+4 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o convidado",  hosts:"Zico", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"Zico com um convidado de nome é pauta de setorista; veículos rubro-negros repercutem qualquer episódio.", ang:"A aspa vem do convidado: Zico conduz e opina pouco. Zico vira gancho só quando reage a algo."},
-  {n:"Mengocast", dias:"H + 2h, D+1, D+2, D+4, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: A melhor história do convidado; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+4 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; X, versão horizontal 16:9; Threads, versão horizontal 16:9 | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok; Facebook Reels", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o convidado",  hosts:"João Guilherme", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"vale pelo convidado: se ele tem nome e diz algo novo, o setorista pauta; se não, só os veículos rubro-negros.", ang:"O convidado é a notícia: a declaração mais forte dele vira o título. Os apresentadores entram como quem conduziu a conversa, não como fonte."},
-  {n:"Exposed Tático", materia:"assinada", dias:"H + 2h, H + 3h, H + 5h, Jogo · manhã", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: A fragilidade do adversário; YouTube Shorts; TikTok; X, versão horizontal 16:9 | H + 3h — Matéria do Falso Nove: Victor escreve e assina a análise no site, como coluna dele, com o episódio incorporado; Link da matéria no X e no grupo de imprensa (MÍDIA RUBRO-NEGRA) | H + 5h — Corte 2: Outro ponto da análise; YouTube Shorts; TikTok; Threads; Facebook Reels | Jogo · manhã — Corte 3 ou repost: Corte 3 (novo, o último ponto forte): YouTube Shorts, X 16:9, TikTok; Repost do corte 1 no X com \"hoje tem\"; Rodapé e tela final chamam a live Pré-jogo + Narração", maxCortes:3, redes:["shorts", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab; o corte 1 é repostado no X na manhã do jogo",  hosts:"Victor Falso Nove", seg:"MÍDIA RUBRO-NEGRA + TIER 2 GERAL", why:"análise tática interessa aos veículos rubro-negros e a canais e podcasts de análise, que usam os gráficos; setorista não pauta.", ang:"Análise: o gráfico ou a leitura tática do episódio é o material."},
-  {n:"Memengo", dias:"H + 2h, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: A melhor reação do Reikrauss; YouTube Shorts; TikTok | D+1 — Corte 2: A segunda melhor reação da semana; YouTube Shorts; Facebook Reels; Threads; X, versão horizontal 16:9", maxCortes:2, redes:["shorts", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab (o Memengo não vai ao Instagram); nas legendas, @ de quem fez cada meme quando a rede permitir",  hosts:"Reikrauss", seg:"Sem imprensa", why:"programa de react a memes não é pauta de imprensa.", ang:"Não vai para imprensa."},
-  {n:"FlaPress", dias:"H + 2h, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Reportagem especial 1 (se houver): A reportagem sai inteira, como VOD no YouTube, e em YouTube Shorts; TikTok; Facebook Reels e Threads; X, versão horizontal 16:9; Matéria no site; link no grupo de imprensa | D+1 — Reportagem especial 2 (se houver mais de uma): Mesmo pacote da primeira: VOD no YouTube e YouTube Shorts; TikTok; Facebook Reels e Threads; X, versão horizontal 16:9; Matéria no site; link no grupo de imprensa", redes:["vod", "shorts", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "serie", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab", cortes:"reportagem",  hosts:"Dani Boaventura", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA", why:"a pauta da semana só interessa ao setorista quando traz reportagem ou declaração nova.", ang:"Só se houver reportagem especial ou declaração nova; senão, só agenda."},
-  {n:"Isso Aqui É Flamengo", dias:"H + 2h, H + 3h, H + 4h, D+1, D+1 + 1h", crono:"igual ao slide Cada episódio da apresentação do programa: H + 2h — Corte 1: 1º gol (se houver): O gol pela câmera da FlamengoTV, com a narração do João Guilherme; Reels no feed (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | H + 3h — Corte 2: 2º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | H + 4h — Corte 3: 3º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D+1 — Corte 4: 4º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D+1 + 1h — Corte 5: 5º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | … — 6º gol, 7º gol…: Mesmo pacote, de hora em hora, até acabar os gols | Sem gol, ou depois dos gols até completar 5 cortes: os bastidores mais fortes (festa de título, vestiário, comemoração com a torcida), no mesmo pacote e na mesma ordem de horários", maxCortes:5, redes:["shorts", "reels", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab", cortes:"gols",  hosts:"João Guilherme (narração)", seg:"MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"o gol com a melhor narração vai para a Mídia Rubro-Negra (Tiers 1 e 2): veículos de Flamengo incorporam o vídeo direto.", ang:"O gol com a melhor narração é o que vai para a imprensa; o bastidor só vira pauta se trouxer cena ou fala inédita. Sem chamada de véspera: não há apresentador."},
+  {n:"Entrevista Exclusiva", dias:"D, D+1, D+2, D+3, D+5", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: A aspa mais interessante; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok; X, versão horizontal 16:9 | D+1 — Corte 2: Reels sem Grid (com aprovação da direção); YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+3 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+5 — Corte 5 (se houver): YouTube Shorts; TikTok", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o atleta entrevistado",  hosts:"Rachel Drodowsky", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA", why:"entrevistado com nome e declaração nova interessa ao setorista; veículos de Flamengo repercutem qualquer entrevista.", ang:"O entrevistado é a notícia: a declaração mais forte dele vira o título. O apresentador aparece como quem conduziu a conversa, não como fonte."},
+  {n:"Em Nome do Jogo", dias:"D, D+1, D+2, D+3, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: O de maior potencial: a posição mais forte do convidado; Reels sem Grid (com aprovação da direção), em collab com o convidado; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels; Story do IG e do Facebook repostando o corte, com link do episódio | D+3 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; X, versão horizontal 16:9; Threads, versão horizontal 16:9 | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok; Facebook Reels", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab com o convidado",  hosts:"Diego Pose", seg:"NEGÓCIOS + COLUNISTAS", why:"pauta de gestão não interessa ao setorista de futebol; interessa a quem cobre negócio e marketing esportivo e a colunistas que escrevem sobre o clube como empresa.", ang:"Pauta de gestão: o dado ou a posição do executivo é o título. Nada de lance de jogo."},
+  {n:"Corre o Tempo no Olhar", dias:"D, D+1, D+3", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: O fato curioso do episódio; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site com o fato histórico; link no grupo de imprensa quando houver pauta; Corte 2: YouTube Shorts, Facebook Reels e Threads | D+3 — Corte 3 (se houver): Só se o episódio render um terceiro momento forte; Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok", maxCortes:3, redes:["shorts", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab com o Reikrauss",  hosts:"Reikrauss", seg:"MÍDIA RUBRO-NEGRA", why:"história do clube pauta os veículos rubro-negros, que repercutem e incorporam. Acrescente CIDADE quando a data, o lugar ou o personagem for do Rio.", ang:"História: o fato ou a curiosidade é o título, com data e imagem de arquivo. Rende mais quando coincide com efeméride."},
+  {n:"Vlog no Maraca", dias:"D, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: O momento mais forte do bastidor; Reels no feed (com aprovação da direção), em collab; YouTube Shorts; TikTok | D — Corte 2: YouTube Shorts; TikTok; Facebook Reels | D — Corte 3: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+1 — Corte 4 (se houver): YouTube Shorts, TikTok", maxCortes:4, redes:["shorts", "reels", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"collab com o atleta que aparece no bastidor",  hosts:"Marco Vitor", seg:"Sem imprensa", why:"o Vlog no Maraca não vai para imprensa.", ang:"Não vai para imprensa."},
+  {n:"Resenha do Galinho", dias:"D, D+1, D+2, D+4, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: A história mais forte do convidado; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+4 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; Threads | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o convidado",  hosts:"Zico", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"Zico com um convidado de nome é pauta de setorista; veículos rubro-negros repercutem qualquer episódio.", ang:"A aspa vem do convidado: Zico conduz e opina pouco. Zico vira gancho só quando reage a algo."},
+  {n:"Mengocast", dias:"D, D+1, D+2, D+4, D+6", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: A melhor história do convidado; Reels sem Grid (com aprovação da direção), em collab; YouTube Shorts; TikTok | D+1 — Matéria e corte 2: Matéria no site; link no grupo de imprensa; Corte 2: Reels sem Grid (com aprovação da direção), em collab, e YouTube Shorts | D+2 — Corte 3: YouTube Shorts; TikTok; Facebook Reels | D+4 — Corte 4: Reels sem Grid (com aprovação da direção); YouTube Shorts; X, versão horizontal 16:9; Threads, versão horizontal 16:9 | D+6 — Corte 5 (se houver): Volta ao assunto no fim de semana; YouTube Shorts; TikTok; Facebook Reels", maxCortes:5, redes:["shorts", "reelssg", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost", "carrossel"], collab:"collab aceita com o convidado",  hosts:"João Guilherme", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"vale pelo convidado: se ele tem nome e diz algo novo, o setorista pauta; se não, só os veículos rubro-negros.", ang:"O convidado é a notícia: a declaração mais forte dele vira o título. Os apresentadores entram como quem conduziu a conversa, não como fonte."},
+  {n:"Exposed Tático", materia:"assinada", dias:"D, Jogo · manhã", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: A fragilidade do adversário; YouTube Shorts; TikTok; X, versão horizontal 16:9 | D — Matéria do Falso Nove: Victor escreve e assina a análise no site, como coluna dele, com o episódio incorporado; Link da matéria no X e no grupo de imprensa (MÍDIA RUBRO-NEGRA) | D — Corte 2: Outro ponto da análise; YouTube Shorts; TikTok; Threads; Facebook Reels | Jogo · manhã — Corte 3 ou repost: Corte 3 (novo, o último ponto forte): YouTube Shorts, X 16:9, TikTok; Repost do corte 1 no X com \"hoje tem\"; Rodapé e tela final chamam a live Pré-jogo + Narração", maxCortes:3, redes:["shorts", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab; o corte 1 é repostado no X na manhã do jogo",  hosts:"Victor Falso Nove", seg:"MÍDIA RUBRO-NEGRA + TIER 2 GERAL", why:"análise tática interessa aos veículos rubro-negros e a canais e podcasts de análise, que usam os gráficos; setorista não pauta.", ang:"Análise: o gráfico ou a leitura tática do episódio é o material."},
+  {n:"Memengo", dias:"D, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: A melhor reação do Reikrauss; YouTube Shorts; TikTok | D+1 — Corte 2: A segunda melhor reação da semana; YouTube Shorts; Facebook Reels; Threads; X, versão horizontal 16:9", maxCortes:2, redes:["shorts", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab (o Memengo não vai ao Instagram); nas legendas, @ de quem fez cada meme quando a rede permitir",  hosts:"Reikrauss", seg:"Sem imprensa", why:"programa de react a memes não é pauta de imprensa.", ang:"Não vai para imprensa."},
+  {n:"FlaPress", dias:"D, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: D — Reportagem especial 1 (se houver): A reportagem sai inteira, como VOD no YouTube, e em YouTube Shorts; TikTok; Facebook Reels e Threads; X, versão horizontal 16:9; Matéria no site; link no grupo de imprensa | D+1 — Reportagem especial 2 (se houver mais de uma): Mesmo pacote da primeira: VOD no YouTube e YouTube Shorts; TikTok; Facebook Reels e Threads; X, versão horizontal 16:9; Matéria no site; link no grupo de imprensa", redes:["vod", "shorts", "tiktok", "fb", "x", "threadsv", "story", "ttstory", "serie", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab", cortes:"reportagem",  hosts:"Dani Boaventura", seg:"MÍDIA TRADICIONAL + MÍDIA RUBRO-NEGRA", why:"a pauta da semana só interessa ao setorista quando traz reportagem ou declaração nova.", ang:"Só se houver reportagem especial ou declaração nova; senão, só agenda."},
+  {n:"Isso Aqui É Flamengo", dias:"D, D+1", crono:"igual ao slide Cada episódio da apresentação do programa: D — Corte 1: 1º gol (se houver): O gol pela câmera da FlamengoTV, com a narração do João Guilherme; Reels no feed (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D — Corte 2: 2º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D — Corte 3: 3º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D+1 — Corte 4: 4º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | D+1 — Corte 5: 5º gol (se houver): Reels sem Grid (com aprovação da direção); YouTube Shorts; TikTok; Facebook Reels; Threads | … — 6º gol, 7º gol…: Mesmo pacote, de hora em hora, até acabar os gols | Sem gol, ou depois dos gols até completar 5 cortes: os bastidores mais fortes (festa de título, vestiário, comemoração com a torcida), no mesmo pacote e na mesma ordem de horários", maxCortes:5, redes:["shorts", "reels", "reelssg", "tiktok", "fb", "threadsv", "story", "ttstory", "xlink", "whatsapp", "igcanal", "threads", "ytpost"], collab:"sem collab", cortes:"gols",  hosts:"João Guilherme (narração)", seg:"MÍDIA RUBRO-NEGRA + TIER 2 MRN", why:"o gol com a melhor narração vai para a Mídia Rubro-Negra (Tiers 1 e 2): veículos de Flamengo incorporam o vídeo direto.", ang:"O gol com a melhor narração é o que vai para a imprensa; o bastidor só vira pauta se trouxer cena ou fala inédita. Sem chamada de véspera: não há apresentador."},
 ];
 // Redes que recebem cortes (video) ou só o link do episódio; fmt V = vertical 9:16, H = horizontal 16:9
 if(CARROSSEL_EM_PAUSA) PROGRAMAS.forEach(p=>{ p.redes=(p.redes||[]).filter(k=>k!=="carrossel"); });
@@ -460,16 +488,15 @@ function redesResumo(p){
   // o Facebook Story espelha automaticamente o Instagram Story: aparece na lista, não ganha texto próprio
   const iS=e.indexOf("Instagram Story"); if(iS>=0) e.splice(iS+1,0,"Facebook Story (espelho automático do IG)");
   const rep=p.cortes==="reportagem";
-  return `REDES DO PROGRAMA\n  Saiu agora (link do episódio): ${e.join(", ")||"—"}\n  ${rep?"Reportagens especiais":"Cortes"} (${p.dias||"H+2h"}): ${v.join(", ")||"—"} · ${fmtPrograma(p)}${p.collab?` · ${p.collab}`:""}${d.length?`\n  Dia seguinte: ${d.join(", ")}`:""}${rep?"\n  Sem cortes de trecho: só reportagem especial inteira (VOD + Shorts), quando houver":""}${p.cortes==="gols"?"\n  Cortes = gols do Flamengo com a narração do João Guilherme, um por gol; depois deles (ou em jogo sem gol), festa de título e bastidores; sem chamada de véspera (não há apresentador)":""}`;
+  return `REDES DO PROGRAMA\n  Saiu agora (link do episódio): ${e.join(", ")||"—"}\n  ${rep?"Reportagens especiais":"Cortes"} (${p.dias||"D"}): ${v.join(", ")||"—"} · ${fmtPrograma(p)}${p.collab?` · ${p.collab}`:""}${d.length?`\n  Dia seguinte: ${d.join(", ")}`:""}${rep?"\n  Sem cortes de trecho: só reportagem especial inteira (VOD + Shorts), quando houver":""}${p.cortes==="gols"?"\n  Cortes = gols do Flamengo com a narração do João Guilherme, um por gol; depois deles (ou em jogo sem gol), festa de título e bastidores; sem chamada de véspera (não há apresentador)":""}`;
 }
-// Hashtags fixas de toda legenda: #CortesFTV (oficial, para metrificar tudo o que sai da máquina de cortes) + #FlamengoTV + a do programa (as mesmas vão para "Hashtag Usada" no Notion)
+// Hashtag única de toda legenda: #CortesFTV (oficial, para metrificar tudo o que sai da máquina de cortes; vai também para "Hashtag Usada" no Notion)
 const TAGS={"Entrevista Exclusiva":"#EntrevistaExclusiva","Em Nome do Jogo":"#EmNomeDoJogo","Corre o Tempo no Olhar":"#CorreOTempoNoOlhar","Vlog no Maraca":"#VlogNoMaraca","Resenha do Galinho":"#ResenhaDoGalinho","Mengocast":"#MengoCast","Exposed Tático":"#ExposedTático","Memengo":"#Memengo","FlaPress":"#FlaPress","Isso Aqui É Flamengo":"#IssoAquiÉFlamengo"};
-function hashtags(p){ return "#CortesFTV #FlamengoTV "+(TAGS[p.n]||"#"+p.n.replace(/\s+/g,"")); }
+function hashtags(p){ return "#CortesFTV"; }
 const QS = [
-  {k:"nome", t:"Entrevistado, convidado ou personagem com nome", s:"Jogador, técnico, dirigente, ídolo, executivo ou figura histórica conhecida"},
+  // 15/12: os critérios marcados à mão (nome, pauta da semana, material exclusivo) saíram. A decisão de imprensa é de quem recebe o WhatsApp;
+  // fica só a avaliação de manchete feita pela IA, como informação.
   {k:"manchete", auto:true, t:"Declaração ou fato com potencial de manchete", s:"Revelação, bastidor inédito, posição sobre polêmica, número novo"},
-  {k:"gancho", t:"Gancho com a pauta da semana", s:"Jogo decisivo, contratação, data histórica, eliminação, título"},
-  {k:"exclusivo", t:"Material que só a FlamengoTV tem", s:"Vestiário, túnel, viagem, treino fechado, arquivo"},
 ];
 const state = {ans:{}, editing:null, ep:null, output:"", analyzed:false};
 const $ = id => document.getElementById(id);
@@ -526,14 +553,11 @@ function decisionOf(n){ return n>=2?"go":n===1?"mid":"no"; }
 function prog(){ return PROGRAMAS.find(p=>p.n===selP.value)||PROGRAMAS[0]; }
 function fmtH(v){ if(!v) return "(hora a definir)"; const d=new Date(v); return d.toLocaleString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); }
 function decisao(){
-  const n=score(), dec=decisionOf(n), p=prog();
-  const V={go:"Trabalhar imprensa",mid:"Destaque no mailing semanal",no:"Só agenda"};
-  let todo;
-  if(dec==="go") todo=["Publicar a matéria no site com o episódio incorporado no topo","Mandar o link da matéria no grupo de imprensa."];
-  else if(dec==="mid") todo=["Abre a mensagem de programação de segunda no grupo do mailing, com a aspa no primeiro parágrafo","Sem matéria própria; link do episódio na mensagem"];
-  else todo=["Entra na programação da semana (site + grupo do mailing na segunda)","Se surgir uma aspa forte, volte aqui e reavalie"];
-  if(p.seg==="Sem imprensa") todo=[`${p.n} não vai para imprensa`];
-  return {n,dec,p,titulo:V[dec],todo};
+  const p=prog();
+  // Sem checklist: o material vai sempre (menos nos programas sem imprensa) e quem recebe decide o caminho
+  const dec=p.seg==="Sem imprensa"?"no":"humano";
+  const todo=dec==="no"?[`${p.n} não vai para imprensa`]:["Trabalhar imprensa: publicar a matéria no site com o episódio no topo e mandar o link no grupo de imprensa","Ou destaque no mailing semanal: abre a mensagem de programação de segunda, com a aspa no primeiro parágrafo","Ou só agenda: entra na programação da semana (site + grupo do mailing na segunda)"];
+  return {n:0,dec,p,titulo:dec==="no"?"Sem imprensa":"Avaliação de vocês",todo};
 }
 // Resposta para a assessoria de imprensa: decisão (checklist + manchete avaliada pela IA), grupos de WhatsApp e mensagem para o grupo.
 // Episódio que envolve esporte olímpico (avaliado pela IA) vai também para o grupo de olímpicos, somado aos grupos do programa.
@@ -560,17 +584,16 @@ function assessoria(partes,soN){
     ...($("convidado").value.trim()?[`Convidado ou personagem: ${$("convidado").value.trim()}`]:[]),
     `Episódio: ${$("link").value.trim()||"—"}`,
     "",
-    `DECISÃO: ${d.titulo} (${d.n} de 4 critérios)`,
-    `Critérios atendidos: ${yes.join("; ")||"nenhum"}`,
-    "O que fazer:", ...d.todo.map(x=>"- "+x)];
+    `DECISÃO: ${d.titulo}`,
+    "Caminhos possíveis:", ...d.todo.map(x=>"- "+x)];
   const pm=(secs["POTENCIAL DE MANCHETE"]||"").split("\n").map(x=>x.trim()).filter(Boolean);
-  if(pm.length) L.splice(L.indexOf("O que fazer:"),0,`Potencial de manchete (avaliação da IA): ${/^\W*sim/i.test(pm[0])?"Sim":"Não"}${pm[1]?" — "+pm[1]:""}`);
+  if(pm.length) L.splice(L.indexOf("Caminhos possíveis:"),0,`Potencial de manchete (avaliação da IA): ${/^\W*sim/i.test(pm[0])?"Sim":"Não"}${pm[1]?" — "+pm[1]:""}`);
   // Olímpico: avaliação da IA (do episódio ou, no FlaPress, da reportagem escolhida) somada à conferência por palavra no material daquele conteúdo
   const blocoOl=soN?(((secs["ESPORTE OLÍMPICO POR REPORTAGEM"]||"").split(/^(?=-{3,}\s*MATÉRIA #)/m).find(x=>new RegExp("^-{3,}\\s*MATÉRIA #"+soN+"\\b").test(x.trim()))||"").replace(/^-{3,}.*-{3,}\s*/,"")):(secs["ESPORTE OLÍMPICO"]||"");
   const ol=blocoOl.split("\n").map(x=>x.trim()).filter(Boolean); const olIA=ol.length>0&&/^\W*sim/i.test(ol[0]);
   const matOl=soN?[(reportagens().find(r=>r.n===soN)||{}).titulo,trechoN(secs["PARA O EDITOR"]||"",soN),materiaN(soN)].join("\n"):[$("tema").value,$("convidado").value,secs["MATÉRIA PARA O SITE"]].join("\n");
   const olPal=olIA?"":olimpicoNoTexto(matOl); const olimpico=olIA||!!olPal; const olQual=olIA?(ol[1]||"").replace(/\.$/,""):olPal?"cita "+olPal:"";
-  if(d.dec==="go"&&p.seg!=="Sem imprensa") L.push("","GRUPOS DE WHATSAPP PARA ENVIO:",...gruposDe(p.seg+(olimpico?" + OLÍMPICOS":"")),`POR QUE ESSES GRUPOS: ${p.why}${olimpico?" "+(soN?"A reportagem":"O episódio")+" envolve modalidade olímpica do Flamengo"+(olQual&&olQual!=="-"&&olQual!=="—"?" ("+olQual+")":"")+": vai também para o grupo de imprensa de olímpicos.":""}`,`COMO VIRA NOTÍCIA: ${p.ang}`);
+  if(d.dec!=="no") L.push("","GRUPOS DE WHATSAPP PARA ENVIO:",...gruposDe(p.seg+(olimpico?" + OLÍMPICOS":"")),`POR QUE ESSES GRUPOS: ${p.why}${olimpico?" "+(soN?"A reportagem":"O episódio")+" envolve modalidade olímpica do Flamengo"+(olQual&&olQual!=="-"&&olQual!=="—"?" ("+olQual+")":"")+": vai também para o grupo de imprensa de olímpicos.":""}`,`COMO VIRA NOTÍCIA: ${p.ang}`);
   const msg=d.dec==="no"?"":soN?(((secs["MENSAGENS PARA A IMPRENSA"]||"").split(/^(?=-{3,}\s*MATÉRIA #)/m).find(x=>new RegExp("^-{3,}\\s*MATÉRIA #"+soN+"\\b").test(x.trim()))||"").replace(/^-{3,}.*-{3,}\s*/,"").trim()):(secs["MENSAGEM PARA O GRUPO DE IMPRENSA"]||"").trim();
   if(partes){ // WhatsApp: a decisão com uma linha em branco entre os blocos; a mensagem para a imprensa vai separada, pronta para copiar
     const out=[]; L.filter(x=>x.trim()).forEach((x,i)=>{ if(i&&!x.startsWith("- ")) out.push(""); out.push(i===0?`*${x}*`:x); });
@@ -686,7 +709,6 @@ Apresentadores do episódio: ${AP}
 Título do vídeo: ${$("tema").value.trim()||"(não informado)"}
 Convidado ou personagem: ${$("convidado").value.trim()||"(não informado)"}
 Aspa indicada pelo editor: ${$("aspa").value.trim()||"(nenhuma)"}
-Motivos marcados no checklist: ${yes.join("; ")||"(nenhum)"}
 
 TRANSCRIÇÃO / ROTEIRO DO EPISÓDIO:
 ${resumo.slice(0,90000)}`;
@@ -694,7 +716,7 @@ ${resumo.slice(0,90000)}`;
 #N · Nota: NN · Por quê: os motivos em uma linha (declaração forte, polêmica ou revelação; emoção ou história pessoal; nome ou assunto que a torcida reconhece na hora; o trecho se entende sozinho; hook forte; duração adequada ao assunto). Não escreva restrição de rede por duração: cada corte sai do mesmo tamanho em todas as redes do programa, e nenhuma legenda comenta a duração.
 Em seguida uma legenda pronta por rede, respeitando o limite de cada campo. Redes deste programa:
 ${redesVideo}
-Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; HASHTAGS: toda legenda, descrição ou texto, em TODAS as redes (cortes, episódio completo e dia seguinte), termina com exatamente estas três hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo (o link vai no campo próprio).
+Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; HASHTAGS: toda legenda, descrição ou texto, em TODAS as redes (cortes, episódio completo e dia seguinte), termina com exatamente esta hashtag e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo (o link vai no campo próprio).
 ${p.crono?`${UNIDS[0].toUpperCase()+UNIDS.slice(1)} saem ESCALONAD${repMode?"AS":"OS"} pelo cronograma deste programa, não tod${repMode?"as":"os"} no mesmo dia. Logo abaixo da linha "#N · Por quê", escreva a linha "Quando: …" com o dia e as redes daquele corte: ${p.crono}. O YouTube Shorts recebe todos os cortes. Escreva legenda só para as redes daquele corte. O cronograma prevê ${p.maxCortes||4} cortes, mas não há teto: os cortes com nota ${NOTA_MINIMA} ou mais ocupam os dias do cronograma na ordem da nota, e cada um a mais sai um dia depois do anterior, nas mesmas redes do último corte do cronograma. Os cortes com nota abaixo de ${NOTA_MINIMA} ficam no fim da lista, com a linha "Quando: não recomendado", e também recebem legendas (servem para comparação).`:""}
 `;
   const regrasMateria=`Padrão Abre Aspas (ge), para flamengo.com.br. Partes, com os rótulos em maiúsculas:
@@ -773,7 +795,7 @@ Primeira linha: #${n} · Por quê: os motivos em uma linha (emoção ou históri
 Segunda linha: Quando: se for a reportagem especial escolhida: ${p.crono||"pelo cronograma do programa"}
 Em seguida uma legenda pronta por rede, respeitando o limite de cada campo. A reportagem sai inteira: o VOD no YouTube recebe título e descrição próprios; o Shorts é o trecho-hook. Redes:
 ${redesVideo}
-Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; toda legenda, descrição ou texto termina com exatamente estas três hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo, exceto a descrição do VOD, que termina com "Episódio completo: ${link}".
+Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; toda legenda, descrição ou texto termina com exatamente esta hashtag e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo, exceto a descrição do VOD, que termina com "Episódio completo: ${link}".
 
 === MATÉRIA ===
 Primeira linha exatamente: --- MATÉRIA #${n}: título curto ---
@@ -1101,7 +1123,7 @@ Publicação do episódio (H), horário de Brasília: ${H||hoje}.
 Regras:
 - Um card por corte (ou reportagem) para as redes de vídeo vertical daquele corte: formato "9x16". Se o mesmo corte também vai para rede em 16:9 (X na versão horizontal, VOD no YouTube), crie OUTRO card só com essas redes: formato "16x9". Se o bloco tiver carrossel de aspas (DIA SEGUINTE), um card de formato "carrossel", com "laminas" = número de aspas do carrossel. Não crie card para os textos de EPISÓDIO COMPLETO.
 - "redes": só as redes do "Quando" daquele corte que são do formato do card, escolhidas SÓ entre estas opções: ${JSON.stringify(meta.rede)}. Correspondência: YouTube Shorts = "YouTube | Short"; Reels no feed = "Instagram | Feed"; Reels sem Grid = "Instagram | Reels sem Grid"; TikTok = "TikTok"; Facebook Reels = "Facebook"; Threads = "Thread"; X = "X"; VOD no YouTube = "YouTube | VOD"; carrossel = "Instagram | Feed" e "Facebook".
-- "data": a data de postagem pelo "Quando" do corte, contada a partir de H. "H + 2h" = H mais 2 horas, no formato AAAA-MM-DDTHH:MM; "D+1" = dia seguinte ao de H, no formato AAAA-MM-DD; se não der para calcular (ex.: manhã do jogo), a data de H em AAAA-MM-DD.
+- "data": a data de postagem pelo "Quando" do corte, contada a partir de H. "D" = o mesmo dia de H, no formato AAAA-MM-DD; "D+1" = dia seguinte ao de H, no formato AAAA-MM-DD; se não der para calcular (ex.: manhã do jogo), a data de H em AAAA-MM-DD.
 - "legendas": um objeto com uma entrada para cada rede do card: a chave é exatamente o nome da opção usada em "redes" e o valor é a legenda daquela rede, copiada literalmente do bloco (no YouTube Shorts, o título e a descrição). No carrossel: uma entrada "Instagram | Feed" com as aspas e a legenda do carrossel.
 - "porque": o texto do "Por quê" daquele corte, literal. No carrossel: uma frase dizendo que reúne as aspas mais fortes do episódio.
 - "esporte": as modalidades de que o conteúdo trata, escolhidas SÓ entre ${JSON.stringify(meta.esporte)}; se nenhuma, ["Sem Esporte Relacionado"].
@@ -1191,7 +1213,7 @@ async function enviarTextos(soN){
       feito.push("aviso da matéria no WhatsApp");
       if(state.zipUrl){ try{ await EN.whatsappZip(state.zipUrl,`fotos-${slug()}.zip`); feito.push(".zip das fotos no WhatsApp"); }catch(e){ falhou.push(e.message); } }
     }
-    if(decisao().dec==="go"&&p.seg!=="Sem imprensa"){
+    if(decisao().dec!=="no"){
       eS("Assessoria: enviando o texto no WhatsApp…");
       const A=assessoria(true,soN), pausa=()=>new Promise(r=>setTimeout(r,1500));
       await wa(A.decisao,"decisão");
@@ -1254,7 +1276,7 @@ function clearForm(){
   qs.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed","false"));
   ["convidado","aspa","link","resumo"].forEach(id=>$(id).value="");
   $("apresentadores").value=prog().hosts; $("filestat").textContent=""; $("genstatus").textContent=""; $("trstatus").textContent="";
-  $("brief").innerHTML='<span class="placeholder">Preencha o episódio, responda o checklist e clique em Analisar episódio.</span>';
+  $("brief").innerHTML='<span class="placeholder">Preencha o episódio e clique em Analisar episódio.</span>';
   $("copy").disabled=true;
 }
 $("clear").addEventListener("click", clearForm);
@@ -1312,14 +1334,32 @@ function drawRows(){
   $("rows").innerHTML=list.map(r=>`<tr data-id="${r.id}">
     <td>${r.dataH?fmtH(r.dataH):"—"}</td><td>${esc(r.programa)}</td><td>${esc(r.tema)||"—"}</td><td>${esc(r.apresentadores)||"—"}</td>
     <td class="por" data-uid="${esc(r.por)}">…</td>
-    <td><button class="mini" data-act="open">Abrir</button><button class="mini" data-act="del">Excluir</button></td></tr>`).join("");
+    <td><button class="mini" data-act="open">Abrir</button>${nVersoes(r.id)?`<button class="mini" data-act="vers">Versões (${nVersoes(r.id)})</button>`:""}<button class="mini" data-act="del">Excluir</button></td></tr>`).join("");
   resolveNames();
 }
+function nVersoes(id){ return (window.__dbFluxo&&window.__dbFluxo.versoes)?window.__dbFluxo.versoes(id).length:0; }
+// Versões anteriores de um registro: só leitura, com o texto completo daquela versão para copiar
+async function mostraVersoes(r){
+  const D=window.__dbFluxo; if(!D) return; const vs=D.versoes(r.id); const box=$("versoesbox");
+  const nome=x=>esc(x.por||"")||"—", quando=x=>x.savedAt?new Date(x.savedAt).toLocaleString("pt-BR"):"—";
+  box.innerHTML=`<div class="vhead"><b>Versões anteriores · ${esc(r.programa)}${r.tema?" · "+esc(r.tema):""}</b><button class="mini" data-vact="fechar">Fechar</button></div>
+    <p class="vnota">A primeira versão (a original) fica guardada para sempre, junto com as ${5} mais recentes. A versão atual é a que abre em Abrir.</p>
+    <ul>${vs.map((x,i)=>`<li><button class="mini" data-vact="ver" data-vid="${esc(x.id)}">Ver</button> salva em ${quando(x)} por ${nome(x)}${i===vs.length-1?" · <b>original</b>":""}</li>`).join("")}</ul><pre id="versaotxt" hidden></pre>`;
+  box.hidden=false; box.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-vact]"); if(!b) return; const box=$("versoesbox");
+  if(b.dataset.vact==="fechar"){ box.hidden=true; return; }
+  const pre=$("versaotxt"); pre.hidden=false; pre.textContent="Carregando…";
+  try{ const v=await window.__dbFluxo.getFull(b.dataset.vid); pre.textContent=[`Programa: ${v.programa||"—"}`,`Título: ${v.tema||"—"}`,`Link: ${v.link||"—"}`,`Convidado: ${v.convidado||"—"}`,`Aspa: ${v.aspa||"—"}`,"",v.release||"(sem resultado de análise nesta versão)"].join("\n"); }
+  catch(err){ pre.textContent="Não consegui abrir esta versão: "+((err&&err.message)||"erro"); }
+});
 function esc(s){ return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 $("rows").addEventListener("click", async e=>{
   const b=e.target.closest("button[data-act]"); if(!b) return;
   const id=b.closest("tr").dataset.id, r=rows.find(x=>x.id===id); if(!r) return;
   if(b.dataset.act==="open"){ if(db&&db.getFull){ try{ loadInto({...r,...(await db.getFull(r.id))}); }catch(e){ toast("Não consegui abrir o registro."); } } else loadInto(r); }
+  if(b.dataset.act==="vers"){ mostraVersoes(r); return; }
   if(b.dataset.act==="del"){ if(b.textContent==="Confirmar?"){ removeRow(r); } else { b.textContent="Confirmar?"; setTimeout(()=>{ if(b.isConnected) b.textContent="Excluir"; },3000); } }
 });
 async function resolveNames(){
@@ -1430,7 +1470,7 @@ async function puxarTranscricao(){
 
 // ===== Modo automático: o robô de cortes (GitHub Actions) abre a página quando sai um vídeo novo no canal =====
 // Endereço: ?auto=1&v=<id do vídeo>&titulo=…&pub=<data ISO>&desc=…&tentativa=N&ultima=1 (mais &teste=1 enquanto estiver em teste).
-// A página descobre o programa, puxa a transcrição, responde o checklist e roda a análise como se alguém tivesse preenchido o formulário.
+// A página descobre o programa, puxa a transcrição e roda a análise como se alguém tivesse preenchido o formulário.
 // Resultado em window.__auto.status: ok | fora_do_fluxo | sem_transcricao | ja_existe | erro
 const AUTO=(()=>{ const q=new URLSearchParams(location.search); if(q.get("auto")!=="1") return null;
   return {v:q.get("v")||"",titulo:q.get("titulo")||"",pub:q.get("pub")||"",desc:q.get("desc")||"",tentativa:+q.get("tentativa")||1,ultima:q.get("ultima")==="1"}; })();
@@ -1488,25 +1528,7 @@ Só aponte um programa quando título, descrição, dia e horário combinarem co
       if(AUTO.ultima) await avisa(`⚠️ *SEM TRANSCRIÇÃO*\n\n*${AUTO.titulo}*\n${link}\n${p.n}\n\nO YouTube não gerou a legenda deste vídeo depois de ${AUTO.tentativa} tentativas, de 30 em 30 minutos. Os cortes não saíram: rode o formulário à mão quando a legenda aparecer.`);
       return fim("sem_transcricao");
     }
-    // 4) checklist da imprensa, respondido pela IA a partir do título, da descrição e da transcrição
-    passo("checklist");
-    try{
-      const ch=await sampleFn.json(`Você responde o checklist de imprensa de um episódio da FlamengoTV a partir do título, da descrição e da transcrição. Responda só com JSON.
-- "nome": true se há entrevistado, convidado ou personagem com nome (jogador, técnico, dirigente, ídolo, executivo ou figura histórica conhecida).
-- "gancho": true só se o próprio vídeo trata de um assunto quente da semana (jogo decisivo, contratação, data histórica, eliminação, título). Na dúvida, false.
-- "exclusivo": true se mostra material que só a FlamengoTV tem (vestiário, túnel, viagem, treino fechado, arquivo, câmera exclusiva).
-- "convidado": nome e função do convidado ou personagem principal; texto vazio se não houver.
-Formato: {"nome":false,"gancho":false,"exclusivo":false,"convidado":""}
-
-PROGRAMA: ${p.n}
-TÍTULO: ${AUTO.titulo}
-DESCRIÇÃO: ${AUTO.desc.slice(0,1200)}
-TRANSCRIÇÃO (início):
-${$("resumo").value.slice(0,9000)}`,{modelTier:"default",cache:false});
-      ["nome","gancho","exclusivo"].forEach(k=>{ state.ans[k]=!!(ch&&ch[k]); });
-      qs.querySelectorAll("button[data-k]").forEach(b=>{ if(b.dataset.k in state.ans) b.setAttribute("aria-pressed",(b.dataset.v==="1")===!!state.ans[b.dataset.k]?"true":"false"); });
-      if(ch&&ch.convidado&&!$("convidado").value.trim()) $("convidado").value=String(ch.convidado).slice(0,120);
-    }catch(e){ passo("checklist sem resposta da IA: "+e.message); }
+    // 4) (sem checklist: a avaliação de imprensa é humana, no WhatsApp)
     // 5) análise completa (cortes, legendas, matéria, fotos, Notion, Doc e WhatsApp), igual ao botão
     passo("análise");
     $("analisar").click(); await espera(4000);

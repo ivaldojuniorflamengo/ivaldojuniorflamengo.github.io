@@ -30,6 +30,13 @@
       "status": "ok",
       "programa": "Corre o Tempo no Olhar",
       "quando": "2026-12-17T19:07:38.599Z"
+    },
+    "maRt8pGnk-8": {
+      "titulo": "IVO MEIRELLES - MENGOCAST #77",
+      "tentativas": 1,
+      "status": "ja_existe",
+      "programa": "Mengocast",
+      "quando": "2026-12-18T18:59:13.105Z"
     }
   }
 }

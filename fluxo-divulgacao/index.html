@@ -393,8 +393,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   const DESTINO="oficial"==="oficial"&&!TESTE?"oficial":"teste";
   window.fluxoEntrega={
     doc:(nome,html)=>E("doc",{name:(TESTE?"TESTE · ":"")+nome,html},"a criação do Google Doc"),
-    whatsapp:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:DESTINO},"o envio no WhatsApp"),
-    whatsappZip:(url,nome)=>E("wa_doc",{url,name:nome,dest:DESTINO},"o envio do .zip no WhatsApp")
+    whatsapp:(texto,tipo)=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:DESTINO,tipo:tipo||""},"o envio no WhatsApp"),
+    whatsappZip:(url,nome,tipo)=>E("wa_doc",{url,name:nome,dest:DESTINO,tipo:tipo||""},"o envio do .zip no WhatsApp")
   };
 })();
 </script>
@@ -442,9 +442,9 @@ function redesResumo(p){
   const rep=p.cortes==="reportagem";
   return `REDES DO PROGRAMA\n  Saiu agora (link do episódio): ${e.join(", ")||"—"}\n  ${rep?"Reportagens especiais":"Cortes"} (${p.dias||"H+2h"}): ${v.join(", ")||"—"} · ${fmtPrograma(p)}${p.collab?` · ${p.collab}`:""}${d.length?`\n  Dia seguinte: ${d.join(", ")}`:""}${rep?"\n  Sem cortes de trecho: só reportagem especial inteira (VOD + Shorts), quando houver":""}${p.cortes==="gols"?"\n  Cortes = gols do Flamengo com a narração do João Guilherme, um por gol; depois deles (ou em jogo sem gol), festa de título e bastidores; sem chamada de véspera (não há apresentador)":""}`;
 }
-// Hashtags fixas de toda legenda: #FlamengoTV + a do programa (as mesmas vão para a propriedade "Hashtag Usada" do card no Notion)
+// Hashtag única de toda legenda: #CortesFTV (oficial, para metrificar tudo o que sai da máquina de cortes; vai também para "Hashtag Usada" no Notion)
 const TAGS={"Entrevista Exclusiva":"#EntrevistaExclusiva","Em Nome do Jogo":"#EmNomeDoJogo","Corre o Tempo no Olhar":"#CorreOTempoNoOlhar","Vlog no Maraca":"#VlogNoMaraca","Resenha do Galinho":"#ResenhaDoGalinho","Mengocast":"#MengoCast","Exposed Tático":"#ExposedTático","Memengo":"#Memengo","FlaPress":"#FlaPress","Isso Aqui É Flamengo":"#IssoAquiÉFlamengo"};
-function hashtags(p){ return "#FlamengoTV "+(TAGS[p.n]||"#"+p.n.replace(/\s+/g,"")); }
+function hashtags(p){ return "#CortesFTV"; }
 const QS = [
   {k:"nome", t:"Entrevistado, convidado ou personagem com nome", s:"Jogador, técnico, dirigente, ídolo, executivo ou figura histórica conhecida"},
   {k:"manchete", auto:true, t:"Declaração ou fato com potencial de manchete", s:"Revelação, bastidor inédito, posição sobre polêmica, número novo"},
@@ -674,7 +674,7 @@ ${resumo.slice(0,90000)}`;
 #N · Por quê: os motivos em uma linha (declaração forte, polêmica ou revelação; emoção ou história pessoal; nome ou assunto que a torcida reconhece na hora; o trecho se entende sozinho; hook forte; duração adequada ao assunto). Não escreva restrição de rede por duração: cada corte sai do mesmo tamanho em todas as redes do programa, e nenhuma legenda comenta a duração.
 Em seguida uma legenda pronta por rede, respeitando o limite de cada campo. Redes deste programa:
 ${redesVideo}
-Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; HASHTAGS: toda legenda, descrição ou texto, em TODAS as redes (cortes, episódio completo e dia seguinte), termina com exatamente estas duas hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo (o link vai no campo próprio).
+Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; HASHTAGS: toda legenda, descrição ou texto, em TODAS as redes (cortes, episódio completo e dia seguinte), termina com exatamente esta hashtag e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo (o link vai no campo próprio).
 ${p.crono?`${UNIDS[0].toUpperCase()+UNIDS.slice(1)} saem ESCALONAD${repMode?"AS":"OS"} pelo cronograma deste programa, não tod${repMode?"as":"os"} no mesmo dia. Logo abaixo da linha "#N · Por quê", escreva a linha "Quando: …" com o dia e as redes daquele corte: ${p.crono}. O YouTube Shorts recebe todos os cortes. Escreva legenda só para as redes daquele corte.`:""}
 `;
   const regrasMateria=`Padrão Abre Aspas (ge), para flamengo.com.br. Partes, com os rótulos em maiúsculas:
@@ -753,7 +753,7 @@ Primeira linha: #${n} · Por quê: os motivos em uma linha (emoção ou históri
 Segunda linha: Quando: se for a reportagem especial escolhida: ${p.crono||"pelo cronograma do programa"}
 Em seguida uma legenda pronta por rede, respeitando o limite de cada campo. A reportagem sai inteira: o VOD no YouTube recebe título e descrição próprios; o Shorts é o trecho-hook. Redes:
 ${redesVideo}
-Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; toda legenda, descrição ou texto termina com exatamente estas duas hashtags e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo, exceto a descrição do VOD, que termina com "Episódio completo: ${link}".
+Regras: cada legenda cita o programa e a FlamengoTV; não repete o hook palavra por palavra; toda legenda, descrição ou texto termina com exatamente esta hashtag e nenhuma outra: ${hashtags(p)}; Shorts com título e descrição separados; sem link no corpo, exceto a descrição do VOD, que termina com "Episódio completo: ${link}".
 
 === MATÉRIA ===
 Primeira linha exatamente: --- MATÉRIA #${n}: título curto ---
@@ -1106,7 +1106,7 @@ async function enviarTextos(soN){
   const EN=window.fluxoEntrega; if(!EN||!state.output||state.entregaRodando) return;
   const eS=t=>{ $("entregastatus").textContent=t; }; state.entregaRodando=true;
   const p=prog(), secs=sections(), nomeProg=p.n==="Mengocast"?"MengoCast":p.n, titulo=(soN&&(reportagens().find(r=>r.n===soN)||{}).titulo)||$("tema").value.trim()||nomeProg, link=$("link").value.trim();
-  const feito=[], falhou=[]; const ent={wa:[]}; const wa=async(t,o)=>{ const r=await EN.whatsapp(t); ent.wa.push({o,id:(r&&(r.messageId||r.zaapId))||""}); return r; };
+  const feito=[], falhou=[]; const ent={wa:[]}; const wa=async(t,o,tipo)=>{ const r=await EN.whatsapp(t,tipo); ent.wa.push({o,id:(r&&(r.messageId||r.zaapId))||""}); return r; };
   try{
     const mat=!COM_MATERIA.includes(p.n)?"":soN?materiaN(soN):(secs["MATÉRIA PARA O SITE"]||"").trim();
     const doZip=f=>!soN||new RegExp("^foto-0*"+soN+"\\b").test(f.nome||"");
@@ -1117,9 +1117,9 @@ async function enviarTextos(soN){
       if(soN) state.zipUrl="";
       if(!state.zipUrl&&(state.fotos||[]).some(f=>doZip(f)&&escolhida(f)&&escolhida(f).url)){ eS("Matéria: gerando o .zip das fotos…"); await gerarZip(soN?doZip:null); }
       eS("Matéria: avisando no WhatsApp…");
-      await wa(`*Matéria para revisão e publicação no site*\n${nomeProg} · ${titulo}\n\nTexto (Google Doc): ${d.url}${link?`\nEpisódio: ${link}`:""}${state.zipUrl?"\nFotos: no .zip a seguir.":"\nFotos: não foi possível gerar o .zip; peça os prints."}`,"aviso da matéria");
+      await wa(`*Matéria para revisão e publicação no site*\n${nomeProg} · ${titulo}\n\nTexto (Google Doc): ${d.url}${link?`\nEpisódio: ${link}`:""}${state.zipUrl?"\nFotos: no .zip a seguir.":"\nFotos: não foi possível gerar o .zip; peça os prints."}`,"aviso da matéria","materia");
       feito.push("aviso da matéria no WhatsApp");
-      if(state.zipUrl){ try{ await EN.whatsappZip(state.zipUrl,`fotos-${slug()}.zip`); feito.push(".zip das fotos no WhatsApp"); }catch(e){ falhou.push(e.message); } }
+      if(state.zipUrl){ try{ await EN.whatsappZip(state.zipUrl,`fotos-${slug()}.zip`,"materia"); feito.push(".zip das fotos no WhatsApp"); }catch(e){ falhou.push(e.message); } }
     }
     if(decisao().dec==="go"&&p.seg!=="Sem imprensa"){
       eS("Assessoria: enviando o texto no WhatsApp…");

@@ -430,8 +430,8 @@ td .mini{font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--line
   const DESTINO="teste"==="oficial"&&!TESTE?"oficial":"teste";
   window.fluxoEntrega={
     doc:(nome,html)=>E("doc",{name:(TESTE?"TESTE · ":"")+nome,html},"a criação do Google Doc"),
-    whatsapp:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:DESTINO},"o envio no WhatsApp"),
-    whatsappZip:(url,nome)=>E("wa_doc",{url,name:nome,dest:DESTINO},"o envio do .zip no WhatsApp"),
+    whatsapp:(texto,tipo)=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:DESTINO,tipo:tipo||""},"o envio no WhatsApp"),
+    whatsappZip:(url,nome,tipo)=>E("wa_doc",{url,name:nome,dest:DESTINO,tipo:tipo||""},"o envio do .zip no WhatsApp"),
     // avisos do robô de cortes (vídeo fora do fluxo, sem transcrição, erro): sempre para o WhatsApp do Ivaldo
     whatsappIvaldo:texto=>E("wa_text",{text:(TESTE?"[TESTE]\n":"")+texto,dest:"ivaldo"},"o aviso no WhatsApp"),
     // cortes abaixo da nota mínima: Google Doc na pasta interna "Não recomendados"
@@ -1255,7 +1255,7 @@ async function enviarTextos(soN){
   const EN=window.fluxoEntrega; if(!EN||!state.output||state.entregaRodando) return;
   const eS=t=>{ $("entregastatus").textContent=t; }; state.entregaRodando=true;
   const p=prog(), secs=sections(), nomeProg=p.n==="Mengocast"?"MengoCast":p.n, titulo=(soN&&(reportagens().find(r=>r.n===soN)||{}).titulo)||$("tema").value.trim()||nomeProg, link=$("link").value.trim();
-  const feito=[], falhou=[]; const ent={wa:[]}; const wa=async(t,o)=>{ const r=await EN.whatsapp(t); ent.wa.push({o,id:(r&&(r.messageId||r.zaapId))||""}); return r; };
+  const feito=[], falhou=[]; const ent={wa:[]}; const wa=async(t,o,tipo)=>{ const r=await EN.whatsapp(t,tipo); ent.wa.push({o,id:(r&&(r.messageId||r.zaapId))||""}); return r; };
   try{
     const mat=!COM_MATERIA.includes(p.n)?"":soN?materiaN(soN):(secs["MATÉRIA PARA O SITE"]||"").trim();
     const doZip=f=>!soN||new RegExp("^foto-0*"+soN+"\\b").test(f.nome||"");
@@ -1266,9 +1266,9 @@ async function enviarTextos(soN){
       if(soN) state.zipUrl="";
       if(!state.zipUrl&&(state.fotos||[]).some(f=>doZip(f)&&escolhida(f)&&escolhida(f).url)){ eS("Matéria: gerando o .zip das fotos…"); await gerarZip(soN?doZip:null); }
       eS("Matéria: avisando no WhatsApp…");
-      await wa(`*Matéria para revisão e publicação no site*\n${nomeProg} · ${titulo}\n\nTexto (Google Doc): ${d.url}${link?`\nEpisódio: ${link}`:""}${state.zipUrl?"\nFotos: no .zip a seguir.":"\nFotos: não foi possível gerar o .zip; peça os prints."}`,"aviso da matéria");
+      await wa(`*Matéria para revisão e publicação no site*\n${nomeProg} · ${titulo}\n\nTexto (Google Doc): ${d.url}${link?`\nEpisódio: ${link}`:""}${state.zipUrl?"\nFotos: no .zip a seguir.":"\nFotos: não foi possível gerar o .zip; peça os prints."}`,"aviso da matéria","materia");
       feito.push("aviso da matéria no WhatsApp");
-      if(state.zipUrl){ try{ await EN.whatsappZip(state.zipUrl,`fotos-${slug()}.zip`); feito.push(".zip das fotos no WhatsApp"); }catch(e){ falhou.push(e.message); } }
+      if(state.zipUrl){ try{ await EN.whatsappZip(state.zipUrl,`fotos-${slug()}.zip`,"materia"); feito.push(".zip das fotos no WhatsApp"); }catch(e){ falhou.push(e.message); } }
     }
     if(decisao().dec==="go"){
       eS("Assessoria: enviando o texto no WhatsApp…");
@@ -1534,7 +1534,7 @@ const AUTO=(()=>{ const q=new URLSearchParams(location.search); if(q.get("auto")
 window.__auto={status:AUTO?"rodando":"off",etapas:[]};
 // Como reconhecer cada programa (das apresentações)
 const SOBRE_PROGRAMAS={
-  "Entrevista Exclusiva":"sem periodicidade; entrevista individual de cerca de 17 min, conduzida por Rachel Drodowsky, com um atleta, fora do contexto do futebol",
+  "Entrevista Exclusiva":"sem periodicidade nem dia fixo; entrevista individual e exclusiva da FlamengoTV com um atleta ou personagem do clube (jogador do futebol, inclusive, falando de futebol, bastidores, títulos e vida pessoal), conduzida por Rachel Drodowsky ou outro apresentador; título costuma trazer ENTREVISTA EXCLUSIVA ou o nome do entrevistado",
   "Em Nome do Jogo":"segunda-feira, quinzenal, 13h; mesa de cerca de 45 min sobre a indústria do futebol (negócios, finanças, gestão), com Diego Pose e convidados",
   "Corre o Tempo no Olhar":"quinta-feira, semanal, 13h; história do Flamengo em 15 a 25 min, com Reikrauss (às vezes em série de episódios especiais)",
   "Vlog no Maraca":"dia seguinte a jogo no Maracanã; bastidores do dia de jogo no estádio em cerca de 13 min, com Marco Vitor",
@@ -1567,7 +1567,7 @@ Título: ${AUTO.titulo}
 Publicado: ${quando}
 Descrição: ${AUTO.desc.slice(0,1500)}
 
-Só aponte um programa quando título, descrição, dia e horário combinarem com ele. Compilações, entrevistas avulsas, vídeos de obras, de loja, de base ou de outras modalidades, lives, trailers e qualquer coisa fora da lista são "nenhum". Responda só com JSON: {"programa":"<nome exato da lista, ou nenhum>","confianca":<0 a 100>,"motivo":"<uma frase>"}`,{modelTier:"default",cache:false});
+Só aponte um programa quando título, descrição, dia e horário combinarem com ele (programas sem dia fixo, como a Entrevista Exclusiva, se reconhecem pelo título e pela descrição). Compilações, vídeos de obras, de loja, de base ou de outras modalidades, lives, trailers e qualquer coisa fora da lista são "nenhum". Responda só com JSON: {"programa":"<nome exato da lista, ou nenhum>","confianca":<0 a 100>,"motivo":"<uma frase>"}`,{modelTier:"default",cache:false});
     const p=PROGRAMAS.find(x=>x.n===(cls&&cls.programa)); A.programa=p?p.n:"nenhum"; A.confianca=+(cls&&cls.confianca)||0;
     if(!p||A.confianca<70){
       await avisa(`⚠️ *VÍDEO FORA DO FLUXO DE CORTES*\n\n*${AUTO.titulo}*\n${link}\nPublicado: ${quando}\n\nO robô não reconheceu este vídeo como um programa da grade${p?` (palpite: ${p.n}, com ${A.confianca}% de confiança)`:""}.\nMotivo: ${(cls&&cls.motivo)||"—"}\n\nNada foi gerado. Se for para cortar, preencha o formulário à mão.`);

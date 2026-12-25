@@ -100,6 +100,14 @@
       "status": "ok",
       "programa": "Corre o Tempo no Olhar",
       "quando": "2026-12-24T19:40:45.312Z"
+    },
+    "LN5spOVhPXM": {
+      "titulo": "O QUE VOCÊ DARIA DE NATAL PARA O ELENCO DO FLAMENGO?",
+      "tentativas": 1,
+      "status": "fora_do_fluxo",
+      "programa": "nenhum",
+      "quando": "2026-12-25T16:15:47.939Z",
+      "motivo": "É um vídeo de rua com torcedores na Uruguaiana sobre presentes de Natal para o elenco, formato que não corresponde a nenhum programa da grade (nem título, descrição ou sexta às 13h como Mengocast, que"
     }
   }
 }

@@ -108,6 +108,13 @@
       "programa": "nenhum",
       "quando": "2026-12-25T16:15:47.939Z",
       "motivo": "É um vídeo de rua com torcedores na Uruguaiana sobre presentes de Natal para o elenco, formato que não corresponde a nenhum programa da grade (nem título, descrição ou sexta às 13h como Mengocast, que"
+    },
+    "Iv8obqB8VJE": {
+      "titulo": "NÉLIO - MENGOCAST #77",
+      "tentativas": 1,
+      "status": "erro",
+      "quando": "2026-12-26T16:25:48.996Z",
+      "motivo": "Unexpected non-whitespace character after JSON at position 287 (line 3 column 1)"
     }
   }
 }

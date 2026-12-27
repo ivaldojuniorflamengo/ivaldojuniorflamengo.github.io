@@ -115,6 +115,14 @@
       "status": "erro",
       "quando": "2026-12-26T16:25:48.996Z",
       "motivo": "Unexpected non-whitespace character after JSON at position 287 (line 3 column 1)"
+    },
+    "XDkMgfZxzl0": {
+      "titulo": "QUIZ: SERÁ QUE OS JOGADORES DO FLAMENGO SE CONHECEM?",
+      "tentativas": 1,
+      "status": "fora_do_fluxo",
+      "programa": "nenhum",
+      "quando": "2026-12-27T15:35:43.199Z",
+      "motivo": "Um quiz entre jogadores é conteúdo de entretenimento avulso que não corresponde a nenhum programa da grade (não é entrevista individual, e domingo 12:20 não bate com nenhum horário fixo)."
     }
   }
 }

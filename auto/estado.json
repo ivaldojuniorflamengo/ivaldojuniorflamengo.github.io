@@ -147,6 +147,13 @@
       "programa": "nenhum",
       "quando": "2026-12-30T14:15:40.967Z",
       "motivo": "É um vídeo comemorativo de aniversário do Bruno Henrique com retrospectiva de números e títulos, sem entrevista, mesa, podcast, análise tática ou outro formato de programa da grade, e publicado numa q"
+    },
+    "37ttysdiAnE": {
+      "titulo": "DÉLCIO LUIZ - MENGOCAST #78",
+      "tentativas": 1,
+      "status": "ok",
+      "programa": "Mengocast",
+      "quando": "2027-01-01T16:19:35.976Z"
     }
   }
 }
